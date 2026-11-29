@@ -71,14 +71,15 @@ The HTTP Request Builder should initially remain a construction and inspection t
 
 Build this after the API and resource-management conventions are established. It introduces browser automation, navigation limits, SSRF protection, timeouts, and significantly greater server resource usage.
 
-## Phase 6 — Interactive Algorithmic Tools
+## Phase 6 — Algorithmic and Interactive Tools
 
-Build the UI-focused algorithm visualisers separately from the API-backed utilities:
+Build the shared-logic poker chip calculator alongside the UI-focused algorithm visualisers:
 
-14. **Sorting Algorithm Visualiser**
-15. **Binary / Bitboard Visualiser**
-16. **Pathfinding Visualiser**
-17. **Cellular Automata**
+- **Poker Chip Allocation Calculator** — a stateless optimisation tool with a shared algorithm module imported directly by both its website page and API route. The page must not call its own API endpoint.
+- **Sorting Algorithm Visualiser**
+- **Binary / Bitboard Visualiser**
+- **Pathfinding Visualiser**
+- **Cellular Automata**
 
 This order introduces animation and algorithm visualisation incrementally, with the Bitboard tool also providing a useful bridge into the MiniGames work.
 
