@@ -4,7 +4,7 @@ Add a `/tools` area containing a small collection of focused, privacy-conscious 
 
 The primary goal is portfolio value: the tools should demonstrate good software engineering, algorithms, API design, accessibility, performance, security, and thoughtful UI. They should also be genuinely useful enough that they become a collection of tools worth returning to.
 
-Where a tool has a meaningful server-side representation, expose that functionality through a stateless API as well as the website UI. The UI should use the same API endpoints rather than maintaining a second implementation of the underlying operation. Some highly interactive/visual tools will not have a useful API representation; these should remain UI-only and be explicitly documented as such.
+Where a tool has a meaningful server-side representation, expose that functionality through a stateless API as well as the website UI. The page and API route must both import and use the same shared tool logic; the page must not call its own API endpoint. This keeps the operation's implementation in one place while allowing it to be used directly in the browser and independently through the API. Some highly interactive/visual tools will not have a useful API representation; these can remain UI-only and should be explicitly documented as such.
 
 There should be no database, persistent tool sessions, or stored user input. Requests contain everything needed to perform an operation, and responses contain the result.
 
@@ -13,7 +13,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
 - Build useful tools that are worth returning to and using.
 - Demonstrate accessible UI, robust validation, thoughtful error handling, algorithms, performance, security, and API design.
 - Expose server-suitable functionality through stateless API endpoints.
-- Use those same API endpoints to power the website UI where practical, avoiding duplicated implementations.
+- Have both the website UI and API route call shared tool logic, avoiding duplicated implementations and unnecessary HTTP requests from the page to its own API.
 - Keep the entire system database-free and stateless.
 - Reuse the site's existing layout, theme, typography, and MUI components.
 - Make each tool independently linkable and easy to extend.
@@ -31,7 +31,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - Explain when seam carving is preferable to ordinary resizing and when it may produce undesirable results.
    - Handle unsupported formats, oversized files, and conversion failures.
    - Provide a stateless API endpoint accepting the source image and operation options and returning the resulting image.
-   - The UI should call the same API rather than maintaining a separate image-processing implementation.
+   - Keep image-processing logic in a shared module used by both the UI and API route.
    - Do not persist uploaded images after the request has completed.
 
 2. **JSON Toolkit and Data Format Converter**
@@ -52,7 +52,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - For conversions where JSON does not map cleanly to the target format, explain or surface the relevant limitations rather than silently producing misleading output.
    - Provide copy and download actions for generated output.
    - Expose formatting, validation, and conversion operations through a single stateless API endpoint, with an operation/target-format field determining the requested transformation.
-   - The UI should use the same API endpoint for API-backed formatting, validation, and conversion rather than maintaining duplicate transformation logic.
+   - Keep formatting, validation, and conversion logic in a shared module used by both the UI and API route.
    - Keep trivial local UI state such as editor contents and selection state client-side.
    - Do not persist submitted JSON or generated output.
 
@@ -64,7 +64,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - Distinguish encoding, hashing, signing, and encryption in the UI.
    - Warn that the tools are not a substitute for a reviewed production security design.
    - Expose equivalent operations through a stateless API endpoint.
-   - The UI should use the API endpoint for the actual operation.
+   - Keep the operation logic in a shared module used by both the UI and API route.
    - Accept text input or a loaded text file, within documented limits.
    - Never persist submitted input or generated output.
 
@@ -85,7 +85,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - Return the resulting image in the UI and through a stateless API endpoint.
    - Support useful screenshot options such as viewport dimensions, full-page capture, and image format where practical.
    - Use a server-side browser automation tool such as Playwright because arbitrary websites cannot be reliably screenshotted from the browser due to cross-origin restrictions.
-   - The UI should call the same screenshot API endpoint exposed to external consumers.
+   - Keep screenshot orchestration in shared server-side logic used by the API route; the browser UI should call that shared operation through an appropriate server action or request flow, not duplicate it.
    - Do not persist screenshots, browser state, or submitted URLs after the request.
    - Enforce sensible navigation, execution-time, response-size, and screenshot-size limits.
    - Restrict or validate outbound requests to mitigate SSRF, including access to localhost, private network ranges, cloud metadata endpoints, and other non-public destinations.
@@ -100,7 +100,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - For a chosen background colour, recommend a readable text colour by comparing black and white against it. Show both contrast ratios, identify the higher-contrast option, and indicate whether either meets relevant WCAG contrast thresholds. Treat this as a contrast-based recommendation rather than relying on perceived colour brightness alone.
    - Provide copyable CSS values, CSS variables, or other useful output.
    - Expose meaningful colour calculations through a stateless API endpoint.
-   - Use the API endpoint from the UI for calculations.
+   - Keep calculation logic in a shared module imported by both the UI and API route.
 
 8. **Regex Tester**
    - Accept a regular expression, flags, and test text.
@@ -109,7 +109,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - Explain syntax errors clearly.
    - Use JavaScript/TypeScript regular-expression semantics initially.
    - Expose stateless API operations for testing and replacement where practical.
-   - The UI should use the same API for the actual matching operation.
+   - Keep matching and replacement logic in a shared module imported by both the UI and API route.
 
 9. **Cron Expression Explainer**
    - Accept cron expressions and explain each field in human-readable terms.
@@ -117,7 +117,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
    - Provide field-by-field breakdowns and validation errors.
    - Support a clearly documented cron dialect rather than pretending all cron implementations are identical.
    - Expose parsing, validation, explanation, and next/previous occurrence calculations through a stateless API endpoint.
-   - The UI should use the API endpoint for calculations.
+   - Keep parsing and occurrence-calculation logic in a shared module imported by both the UI and API route.
 
 10. **URL Inspector**
     - Parse a URL into protocol, hostname, port, path, query parameters, fragment, and other relevant components.
@@ -125,7 +125,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
     - Provide useful derived representations such as an equivalent `curl` command where appropriate.
     - Validate malformed or ambiguous URLs clearly.
     - Expose URL parsing and transformations through a stateless API endpoint.
-    - The UI should use the API endpoint for the actual parsing work.
+    - Keep URL parsing and transformation logic in a shared module imported by both the UI and API route.
 
 11. **HTTP Request Builder**
     - Provide a UI for constructing and inspecting HTTP requests without making the tool a general-purpose arbitrary server-side HTTP proxy.
@@ -143,14 +143,14 @@ There should be no database, persistent tool sessions, or stored user input. Req
     - Allow copying or downloading rendered HTML.
     - Sanitize rendered HTML and treat Markdown as untrusted input.
     - Expose Markdown-to-HTML conversion through a stateless API endpoint.
-    - The UI should use the API endpoint for rendering rather than maintaining a second Markdown implementation.
+    - Keep Markdown rendering logic in a shared module imported by both the UI and API route.
 
 13. **Image Metadata Inspector**
     - Accept an image and inspect available metadata such as dimensions, MIME type, file size, colour information, and EXIF data where supported.
     - Surface privacy-sensitive metadata such as GPS information clearly.
     - Provide a way to remove metadata and download a cleaned image.
     - Expose metadata inspection and metadata removal through stateless API endpoints.
-    - The UI should use the same API for the actual processing.
+    - Keep metadata inspection and removal logic in shared modules imported by both the UI and API routes.
     - Do not persist uploaded images or extracted metadata.
 
 14. **File Hash and Duplicate Checker**
@@ -159,7 +159,7 @@ There should be no database, persistent tool sessions, or stored user input. Req
     - Identify files with identical content.
     - Prefer streaming/incremental processing where practical to avoid unnecessary memory usage.
     - Expose stateless API functionality for hashing individual files or batches.
-    - The UI should use the API for server-side hashing, with appropriate upload and resource limits.
+    - Keep hashing logic in shared modules imported by both the UI and API route, with appropriate upload and resource limits.
     - Do not retain uploaded files after processing.
 
 
@@ -208,6 +208,18 @@ These tools are intentionally UI-focused. They are primarily demonstrations of a
     - Expose text diff generation through a stateless API endpoint.
     - The UI should use the API endpoint for the actual diff calculation.
     - Consider syntax-aware highlighting later, but keep the initial implementation language-agnostic.
+
+
+21. **Poker Chip Allocation Calculator**
+    - Calculate an allocation of a finite poker chip inventory across identical opening stacks and a configurable number of rebuy stacks.
+    - Accept configurable chip denominations and quantities, player count, starting stack value, rebuy allowance per player, and maximum chips per stack.
+    - Keep monetary values in integer minor units (for example, pence) to avoid floating-point currency errors.
+    - Prioritise finding a good common opening stack, then allocate the remaining inventory to rebuys. Rebuy stacks may differ in composition and chip count as denominations become scarce; do not impose an artificial minimum quality or uniformity requirement on every rebuy.
+    - Return structured results including the opening stack, individual rebuy allocations, remaining inventory, and useful scoring/diagnostic information.
+    - Group identical rebuy combinations in the human-readable UI output while retaining the underlying individual allocations in the structured result.
+    - Expose the calculation through a stateless API endpoint, with the request containing the complete chip inventory and tournament configuration.
+    - Keep the optimiser in a shared, independently testable module under `src/tools/`. Both the website page and API route must import and call this shared logic directly; the page must not call its own API endpoint.
+    - Test inventory conservation, stack-value correctness, chip-count limits, rebuy-count calculation (including fractional allowances), and cases where a complete allocation is impossible.
 
 ## Mini-Games Solver Tools
 
@@ -268,7 +280,7 @@ The exact endpoint names, request/response schemas, and UI presentation should b
 - Use `multipart/form-data` or an appropriate binary request format for tools that accept files.
 - Return appropriate HTTP status codes and structured error responses.
 - Validate request bodies at the API boundary before invoking tool logic.
-- Use the API endpoints as the source of truth for operations performed by the UI. Avoid duplicating the same algorithm or transformation in both client and server code.
+- Keep algorithms and transformations in shared tool modules. The website page and API route should both call these modules; do not make the page call its own API endpoint or duplicate the operation.
 - Keep genuinely UI-only interaction, state, and animation in client components.
 - Document request and response schemas, limits, and examples for every endpoint.
 - Keep API behaviour deterministic where practical; explicitly document operations that depend on external state, such as website screenshots.
@@ -282,7 +294,7 @@ The exact endpoint names, request/response schemas, and UI presentation should b
 - Return successful results with `toolSuccess(data)` and failures with `toolError(code, message, status, details?)`.
 - Success responses use `{ "success": true, "data": ... }`. Errors use `{ "success": false, "error": { "code": "...", "message": "...", "details": ... } }`; `details` is optional and intended for structured field errors, not submitted input.
 - Use stable error codes such as `UNSUPPORTED_MEDIA_TYPE` (415), `PAYLOAD_TOO_LARGE` (413), `INVALID_JSON` (400), and `VALIDATION_ERROR` (400). Give tool-specific operational failures their own codes and appropriate status.
-- Have client components call the endpoint through `requestToolApi`, providing the expected output schema. This keeps the API operation authoritative and checks the response contract at runtime.
+- Have both the page/client components and API route import the shared operation from `src/tools/`. Pages should call the shared logic directly rather than making HTTP requests to their own API endpoints. API routes remain thin adapters that validate/normalise requests, invoke the same shared logic, and serialise the result. Use `requestToolApi` only when a client genuinely needs to call a separate API service.
 - Requests must contain all operation input; do not persist input, results, or jobs. Do not include tool input in URLs or logs.
 
 ## Page Structure
@@ -365,7 +377,7 @@ The implementation order is intentionally based primarily on increasing implemen
 - Create the shared tool shell and action controls.
 - Establish route, component, utility-module, and API conventions.
 - Establish a consistent API error and validation format.
-- Establish the pattern of using API endpoints as the source of truth for server-suitable tool operations.
+- Establish the pattern of shared tool modules used directly by both pages and API routes.
 - Establish responsive and accessibility patterns.
 - The shared API contract and helper modules live in `src/tools/api.ts` and `src/tools/api-server.ts`; tool UI primitives live in `src/components/pages/tools/`.
 
@@ -436,7 +448,7 @@ The MiniGames architecture and Arcade implementation remain a separate later wor
 
 - Every tool has a direct route, reset action, useful empty state, validation errors, and a successful output state.
 - Every server-suitable tool has a documented, stateless API endpoint exposing its core functionality.
-- The website UI uses the API as the source of truth for API-backed operations rather than duplicating the implementation.
+- The website UI and API routes use the same shared tool logic; pages do not call their own API endpoints.
 - Interactive visualisation tools clearly document their UI-focused nature and do not require artificial API endpoints.
 - Interactive controls are keyboard accessible and have appropriate labels.
 - API requests do not create persistent application state or store user input.
