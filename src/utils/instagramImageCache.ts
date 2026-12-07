@@ -1,10 +1,9 @@
-import { access, mkdir, rename, writeFile } from "fs/promises";
 import { randomUUID } from "crypto";
+import { access, mkdir, rename, writeFile } from "fs/promises";
 import { join } from "path";
-import type { Post } from "actions/instagram";
+import type { Post } from "../actions/instagram";
 
-const CACHE_DIRECTORY = process.env.INSTAGRAM_IMAGE_CACHE_DIR
-    ?? join(process.cwd(), ".cache", "instagram");
+const CACHE_DIRECTORY = process.env.INSTAGRAM_IMAGE_CACHE_DIR ?? join(process.cwd(), ".cache", "instagram");
 const IMAGE_TYPES: Record<string, string> = {
     "image/avif": "avif",
     "image/gif": "gif",
@@ -23,8 +22,8 @@ function isAllowedMediaUrl(value: string): boolean {
     try {
         const url = new URL(value);
 
-        return url.protocol === "https:"
-            && (url.hostname.endsWith(".cdninstagram.com") || url.hostname.endsWith(".fbcdn.net"));
+        return url.protocol === "https:" &&
+            (url.hostname.endsWith(".cdninstagram.com") || url.hostname.endsWith(".fbcdn.net"));
     } catch {
         return false;
     }
@@ -37,7 +36,7 @@ function isAllowedMediaUrl(value: string): boolean {
  * @returns A local API URL, or the original URL if caching fails.
  */
 async function cacheImage(key: string, sourceUrl: string): Promise<string> {
-    if (!/^[a-zA-Z0-9_-]+$/.test(key) || !isAllowedMediaUrl(sourceUrl))
+    if (!(/^[a-zA-Z0-9_-]+$/).test(key) || !isAllowedMediaUrl(sourceUrl))
         return sourceUrl;
 
     try {
@@ -57,20 +56,23 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 
         const response = await fetch(sourceUrl, { cache: "no-store" });
 
-        if (!response.ok || !isAllowedMediaUrl(response.url))
+        if (!response.ok || !isAllowedMediaUrl(response.url)) {
             return sourceUrl;
+        }
 
         const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
         const extension = IMAGE_TYPES[contentType];
         const contentLength = Number(response.headers.get("content-length") ?? 0);
 
-        if (!extension || contentLength > MAX_IMAGE_SIZE)
+        if (extension === undefined || contentLength > MAX_IMAGE_SIZE) {
             return sourceUrl;
+        }
 
         const image = Buffer.from(await response.arrayBuffer());
 
-        if (image.length === 0 || image.length > MAX_IMAGE_SIZE)
+        if (image.length === 0 || image.length > MAX_IMAGE_SIZE) {
             return sourceUrl;
+        }
 
         const filename = `${key}.${extension}`;
         const destination = join(CACHE_DIRECTORY, filename);
@@ -89,7 +91,7 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 /**
  * Replaces Instagram CDN URLs with local cached URLs for a page of posts.
  * Carousel children use their parent post ID and child index as stable keys.
- * @param posts - Instagram Graph API or Behold posts.
+ * @param posts - Instagram Graph API posts.
  * @returns Posts with cached local image URLs where downloads succeeded.
  */
 export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
@@ -113,7 +115,7 @@ export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
  * @returns A safe path, or null for invalid filenames.
  */
 export function getInstagramCachedImagePath(filename: string): string | null {
-    if (!/^[a-zA-Z0-9_-]+\.(avif|gif|jpg|png|webp)$/.test(filename))
+    if (!(/^[a-zA-Z0-9_-]+\.(avif|gif|jpg|png|webp)$/).test(filename))
         return null;
 
     return join(CACHE_DIRECTORY, filename);
