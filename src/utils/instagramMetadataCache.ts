@@ -98,8 +98,8 @@ export async function saveInstagramPage(after: string | null, size: number, page
         await mkdir(/*turbopackIgnore: true*/ CACHE_DIRECTORY, { recursive: true });
 
         const key = getPageKey(after, size);
-        const destination = join(CACHE_DIRECTORY, `${key}.json`);
-        const temporary = join(CACHE_DIRECTORY, `${key}.${randomUUID()}.tmp`);
+        const destination = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${key}.json`);
+        const temporary = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${key}.${randomUUID()}.tmp`);
 
         await writeFile(/*turbopackIgnore: true*/ temporary, JSON.stringify(page), "utf8");
         await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ destination);
