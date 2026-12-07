@@ -72,13 +72,11 @@ async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null>
 /**
  * Reads an image response while enforcing a hard limit on downloaded bytes.
  * @param response - The response to read.
- * @returns The image bytes, or null if the body is absent or exceeds the limit.
+ * @returns The image bytes, or null if the response exceeds the limit.
  */
 async function readLimitedImage(response: Response): Promise<Buffer | null> {
-    const reader = response.body?.getReader();
+    const reader = response.body.getReader();
 
-    if (reader === undefined)
-        return null;
     const chunks: Uint8Array[] = [];
     let total = 0;
 
