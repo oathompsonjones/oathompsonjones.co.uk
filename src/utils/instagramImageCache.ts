@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable spaced-comment -- Turbopack magic comments require this exact syntax. */
 import { access, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "fs/promises";
 import type { Post } from "../actions/instagram";
 import { join } from "path";
@@ -207,7 +208,9 @@ async function createThumbnail(key: string, image: Buffer): Promise<string> {
     const temporary = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
 
     await writeFile(/*turbopackIgnore: true*/ temporary, thumbnail);
-    await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename));
+    const destination = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename);
+
+    await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ destination);
 
     return `/api/instagram/images/${filename}`;
 }
@@ -324,10 +327,11 @@ export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUr
                 return;
 
             try {
-                const details = await stat(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name));
+                const filePath = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name);
+                const details = await stat(/*turbopackIgnore: true*/ filePath);
 
                 if (Date.now() - details.mtimeMs >= gracePeriod)
-                    await unlink(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name));
+                    await unlink(/*turbopackIgnore: true*/ filePath);
             } catch {
                 // Ignore files that disappear or become inaccessible during cleanup.
             }
