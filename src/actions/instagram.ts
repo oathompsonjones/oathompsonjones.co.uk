@@ -173,17 +173,15 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
 
             if (saved && !page.pageInfo.hasNextPage) {
                 const feedPosts: Post[] = [];
-                const visitedCursors = new Set<string>();
+                const visitedCursors = new Set<string | null>();
                 let cursor: string | null = null;
                 let complete = false;
 
                 while (true) {
-                    const cursorKey = cursor ?? "first";
-
-                    if (visitedCursors.has(cursorKey))
+                    if (visitedCursors.has(cursor))
                         break;
 
-                    visitedCursors.add(cursorKey);
+                    visitedCursors.add(cursor);
 
                     const cachedPage = await getCachedInstagramPage(cursor, pageSize);
 
