@@ -1,5 +1,5 @@
-import { readFile } from "fs/promises";
 import { NextResponse } from "next/server";
+import { readFile } from "fs/promises";
 import { getInstagramCachedImagePath } from "../../../../../utils/instagramImageCache";
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -33,8 +33,13 @@ export async function GET(
         const headers = new Headers();
 
         headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+        const contentType = CONTENT_TYPES[extension];
+
+        if (contentType === undefined)
+            return new NextResponse(null, { status: 404 });
+
         headers.set("Content-Length", String(image.length));
-        headers.set("Content-Type", CONTENT_TYPES[extension]);
+        headers.set("Content-Type", contentType);
         headers.set("X-Content-Type-Options", "nosniff");
 
         return new NextResponse(image, { headers });
