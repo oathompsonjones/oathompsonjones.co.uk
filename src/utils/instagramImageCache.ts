@@ -68,6 +68,15 @@ async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null>
 }
 /* eslint-enable no-await-in-loop */
 
+/**
+ * Returns the response body with an explicit nullable type for defensive handling.
+ * @param response - The image response.
+ * @returns The response body, if available.
+ */
+function getResponseBody(response: Response): ReadableStream<Uint8Array> | null {
+    return response.body;
+}
+
 /* eslint-disable no-await-in-loop */
 /**
  * Reads an image response while enforcing a hard limit on downloaded bytes.
@@ -75,7 +84,12 @@ async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null>
  * @returns The image bytes, or null if the response exceeds the limit.
  */
 async function readLimitedImage(response: Response): Promise<Buffer | null> {
-    const reader = response.body.getReader();
+    const body = getResponseBody(response);
+
+    if (body === null)
+        return null;
+
+    const reader = body.getReader();
 
     const chunks: Uint8Array[] = [];
     let total = 0;
