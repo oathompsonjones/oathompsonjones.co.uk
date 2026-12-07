@@ -95,13 +95,10 @@ async function readLimitedImage(response: Response): Promise<Buffer | null> {
     let total = 0;
 
     try {
-        while (true) {
-            const { done, value } = await reader.read();
+        let result = await reader.read();
 
-            if (done)
-                break;
-
-            total += value.byteLength;
+        while (!result.done) {
+            total += result.value.byteLength;
 
             if (total > MAX_IMAGE_SIZE) {
                 await reader.cancel();
@@ -109,7 +106,8 @@ async function readLimitedImage(response: Response): Promise<Buffer | null> {
                 return null;
             }
 
-            chunks.push(value);
+            chunks.push(result.value);
+            result = await reader.read();
         }
     } finally {
         reader.releaseLock();
