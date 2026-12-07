@@ -1,3 +1,4 @@
+/* eslint-disable spaced-comment -- Turbopack magic comments require this exact syntax. */
 import { createHash, randomUUID } from "crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "fs/promises";
 import type { InstagramPage } from "../actions/instagram";
@@ -25,7 +26,8 @@ function getPageKey(after: string | null, size: number): string {
 export async function getCachedInstagramPage(after: string | null, size: number): Promise<InstagramPage | null> {
     try {
         const key = getPageKey(after, size);
-        const content = await readFile(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${key}.json`), "utf8");
+        const cachePath = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${key}.json`);
+        const content = await readFile(/*turbopackIgnore: true*/ cachePath, "utf8");
         const page = JSON.parse(content) as InstagramPage;
 
         if (!Array.isArray(page.posts) || typeof page.pageInfo.hasNextPage !== "boolean")
@@ -47,7 +49,8 @@ export async function getCachedImageRefs(): Promise<string[] | null> {
         const entries = await readdir(/*turbopackIgnore: true*/ CACHE_DIRECTORY, { withFileTypes: true });
         const snapshots = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
         const snapshotReferences = await Promise.all(snapshots.map(async (entry): Promise<string[] | null> => {
-            const content = await readFile(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name), "utf8");
+            const cachePath = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name);
+            const content = await readFile(/*turbopackIgnore: true*/ cachePath, "utf8");
             const page = JSON.parse(content) as InstagramPage;
 
             if (!Array.isArray(page.posts) || typeof page.pageInfo.hasNextPage !== "boolean")
