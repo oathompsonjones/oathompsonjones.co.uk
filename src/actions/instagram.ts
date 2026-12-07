@@ -1,8 +1,8 @@
 "use server";
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
-import { getCachedImageRefs, getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import { cacheInstagramPostImages, pruneInstagramImageCache } from "utils/instagramImageCache";
+import { getCachedImageRefs, getCachedInstagramPage, saveInstagramPage } from "utils/instagramMetadataCache";
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
 

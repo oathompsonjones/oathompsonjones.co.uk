@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getInstagramCachedImagePath } from "../../../../../utils/instagramImageCache";
+import { getInstagramCachedImagePath } from "utils/instagramImageCache";
 import { readFile } from "fs/promises";
 
 const CONTENT_TYPES: Record<string, string> = {
