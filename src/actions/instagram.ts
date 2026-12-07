@@ -4,6 +4,7 @@
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
 import { cacheInstagramPostImages } from "utils/instagramImageCache";
+import { getCachedInstagramPage, saveInstagramPage } from "utils/instagramMetadataCache";
 import { DEFAULT_PAGE_SIZE } from "app/api/instagram/posts/route";
 
 type BasePost = {
@@ -55,30 +56,12 @@ type DataRes = {
     };
 };
 
-type BeholdBasePost = Omit<Post, "media_url"> & {
-    mediaUrl: string;
-};
-
-type BeholdCarouselPost = BeholdBasePost & {
-    children: Array<{
-        mediaType: SingleMediaType;
-        mediaUrl: string;
-    }>;
-    mediaType: MediaType;
-};
-
-type BeholdSinglePost = BeholdBasePost & {
-    mediaType: SingleMediaType;
-};
-
-export type BeholdPost = BeholdCarouselPost | BeholdSinglePost;
-
 export type InstagramPage = {
     pageInfo: {
         endCursor: string | null;
         hasNextPage: boolean;
     };
-    posts: Array<BeholdPost | Post>;
+    posts: Post[];
 };
 
 /**
@@ -95,7 +78,7 @@ function getSafePageSize(size: number): number {
 
 /**
  * Fetches one cursor-based page of Instagram posts.
- * Falls back to Behold only for the first page.
+ * Falls back to the last persisted page snapshot when the live API is unavailable.
  * @param params - Cursor pagination parameters.
  * @param params.after - Fetches records after this cursor.
  * @param params.size - Number of posts to fetch.
@@ -179,13 +162,14 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
             const filtered = firstSuccess.data
                 .filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/"));
 
-            return {
-                data: {
-                    pageInfo: firstSuccess.pageInfo,
-                    posts: await cacheInstagramPostImages(filtered),
-                },
-                success: true,
+            const page: InstagramPage = {
+                pageInfo: firstSuccess.pageInfo,
+                posts: await cacheInstagramPostImages(filtered),
             };
+
+            await saveInstagramPage(after, page);
+
+            return { data: page, success: true };
         }
 
         lastError = attempts.find((attempt) => attempt.error !== null)?.error ?? null;
@@ -193,33 +177,14 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         lastError = error instanceof Error ? error : new Error("Internal server error");
     }
 
-    if (after !== null) {
-        return {
-            error: lastError ?? new Error("Failed to fetch Instagram posts."),
-            success: false,
-        };
-    }
+    const cachedPage = await getCachedInstagramPage(after);
 
-    const fallback = await behold();
-
-    if (!fallback.success) {
-        return {
-            error: fallback.error instanceof Error
-                ? fallback.error
-                : lastError ?? new Error("Failed to fetch Instagram posts."),
-            success: false,
-        };
-    }
+    if (cachedPage)
+        return { data: cachedPage, success: true };
 
     return {
-        data: {
-            pageInfo: {
-                endCursor: null,
-                hasNextPage: false,
-            },
-            posts: await cacheInstagramPostImages(fallback.data.slice(0, pageSize)),
-        },
-        success: true,
+        error: lastError ?? new Error("Failed to fetch Instagram posts, and no cached page is available."),
+        success: false,
     };
 }
 
@@ -367,26 +332,4 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
         data: await cacheInstagramPostImages(data.filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/"))),
         success: true,
     };
-}
-
-/**
- * Uses the Behold API to get the latest Instagram posts.
- * Acts as a fallback when the official API fails.
- * Only the latest six posts are fetched, as I'm not paying for a fallback.
- * @returns The latest Instagram posts.
- */
-export async function behold(): Promise<ActionResponse<BeholdPost[]>> {
-    const url = "https://feeds.behold.so/waaIKjdqb9WsriY3BCih";
-
-    try {
-        const response = await fetch(url);
-        const data = await response.json() as { posts: BeholdPost[]; };
-
-        return { data: data.posts, success: true };
-    } catch (error) {
-        return {
-            error: error instanceof Error ? error : new Error(String(error)),
-            success: false,
-        };
-    }
 }
