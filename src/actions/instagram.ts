@@ -2,9 +2,9 @@
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
-import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
 
 const DEFAULT_PAGE_SIZE = 3;
 
@@ -76,6 +76,42 @@ function getSafePageSize(size: number): number {
 
     return Math.min(Math.floor(size), 20);
 }
+
+/* eslint-disable no-await-in-loop */
+/**
+ * Prunes image files only after verifying the complete cached pagination chain.
+ * @param finalCursor - Cursor used to fetch the final page.
+ * @param pageSize - Page size used for all cached pages.
+ */
+async function pruneCompleteInstagramFeed(finalCursor: string | null, pageSize: number): Promise<void> {
+    const feedPosts: Post[] = [];
+    const visitedCursors = new Set<string | null>();
+    let cursor: string | null = null;
+
+    while (!visitedCursors.has(cursor)) {
+        visitedCursors.add(cursor);
+
+        const cachedPage = await getCachedInstagramPage(cursor, pageSize);
+
+        if (cachedPage === null)
+            return;
+
+        feedPosts.push(...cachedPage.posts);
+
+        if (!cachedPage.pageInfo.hasNextPage) {
+            if (cursor === finalCursor)
+                await pruneInstagramImageCache(feedPosts);
+
+            return;
+        }
+
+        if (cachedPage.pageInfo.endCursor === null)
+            return;
+
+        cursor = cachedPage.pageInfo.endCursor;
+    }
+}
+/* eslint-enable no-await-in-loop */
 
 /**
  * Fetches one cursor-based page of Instagram posts.
@@ -171,39 +207,8 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
 
             const saved = await saveInstagramPage(after, pageSize, page);
 
-            if (saved && !page.pageInfo.hasNextPage) {
-                const feedPosts: Post[] = [];
-                const visitedCursors = new Set<string | null>();
-                let cursor: string | null = null;
-                let complete = false;
-
-                while (true) {
-                    if (visitedCursors.has(cursor))
-                        break;
-
-                    visitedCursors.add(cursor);
-
-                    const cachedPage = await getCachedInstagramPage(cursor, pageSize);
-
-                    if (cachedPage === null)
-                        break;
-
-                    feedPosts.push(...cachedPage.posts);
-
-                    if (!cachedPage.pageInfo.hasNextPage) {
-                        complete = cursor === after;
-                        break;
-                    }
-
-                    if (cachedPage.pageInfo.endCursor === null)
-                        break;
-
-                    cursor = cachedPage.pageInfo.endCursor;
-                }
-
-                if (complete)
-                    await pruneInstagramImageCache(feedPosts);
-            }
+            if (saved && !page.pageInfo.hasNextPage)
+                await pruneCompleteInstagramFeed(after, pageSize);
 
             return { data: page, success: true };
         }
