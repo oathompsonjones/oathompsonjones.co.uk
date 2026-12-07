@@ -1,13 +1,12 @@
 "use server";
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import { readFile, writeFile } from "fs/promises";
 import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
-import { cacheInstagramPostImages } from "../utils/instagramImageCache";
+import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
+import { cacheInstagramPostImages } from "../utils/instagramImageCache";
 
 const DEFAULT_PAGE_SIZE = 3;
-
 type BasePost = {
     caption?: string;
     comments_count?: number;
