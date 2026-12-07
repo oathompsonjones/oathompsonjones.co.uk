@@ -3,9 +3,9 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
-import { cacheInstagramPostImages } from "utils/instagramImageCache";
-import { getCachedInstagramPage, saveInstagramPage } from "utils/instagramMetadataCache";
-import { DEFAULT_PAGE_SIZE } from "app/api/instagram/posts/route";
+import { cacheInstagramPostImages } from "../utils/instagramImageCache";
+import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+const DEFAULT_PAGE_SIZE = 3;
 
 type BasePost = {
     caption?: string;
@@ -179,7 +179,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
 
     const cachedPage = await getCachedInstagramPage(after, pageSize);
 
-    if (cachedPage)
+    if (cachedPage !== null)
         return { data: cachedPage, success: true };
 
     return {
