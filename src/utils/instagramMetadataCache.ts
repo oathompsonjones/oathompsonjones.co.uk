@@ -42,9 +42,9 @@ export async function getCachedInstagramPage(after: string | null, size: number)
  * @param after - The Instagram pagination cursor, or null for the first page.
  * @param size - The number of posts requested for the page.
  * @param page - The page to persist, including locally rewritten image URLs.
- * @returns A promise that resolves once the snapshot has been written.
+ * @returns Whether the snapshot was successfully written.
  */
-export async function saveInstagramPage(after: string | null, size: number, page: InstagramPage): Promise<void> {
+export async function saveInstagramPage(after: string | null, size: number, page: InstagramPage): Promise<boolean> {
     try {
         await mkdir(CACHE_DIRECTORY, { recursive: true });
 
@@ -54,7 +54,10 @@ export async function saveInstagramPage(after: string | null, size: number, page
 
         await writeFile(temporary, JSON.stringify(page), "utf8");
         await rename(temporary, destination);
+
+        return true;
     } catch {
         // Metadata caching is best-effort; a cache write must not break the live gallery.
+        return false;
     }
 }
