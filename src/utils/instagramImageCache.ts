@@ -1,6 +1,7 @@
-import { mkdir, rename, writeFile } from "fs/promises";
+import { access, mkdir, rename, writeFile } from "fs/promises";
+import { randomUUID } from "crypto";
 import { join } from "path";
-import { Post, BeholdPost } from "actions/instagram";
+import type { Post, BeholdPost } from "actions/instagram";
 
 const CACHE_DIRECTORY = process.env.INSTAGRAM_IMAGE_CACHE_DIR
     ?? join(process.cwd(), ".cache", "instagram");
@@ -41,6 +42,19 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 
     try {
         await mkdir(CACHE_DIRECTORY, { recursive: true });
+
+        // Media IDs remain stable even when Instagram rotates its CDN URL.
+        for (const extension of Object.values(IMAGE_TYPES)) {
+            const filename = `${key}.${extension}`;
+
+            try {
+                await access(join(CACHE_DIRECTORY, filename));
+                return `/api/instagram/images/${filename}`;
+            } catch {
+                // Try the next supported image extension.
+            }
+        }
+
         const response = await fetch(sourceUrl, { cache: "no-store" });
 
         if (!response.ok || !isAllowedMediaUrl(response.url))
@@ -60,16 +74,10 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 
         const filename = `${key}.${extension}`;
         const destination = join(CACHE_DIRECTORY, filename);
-        const temporary = join(CACHE_DIRECTORY, `${filename}.${process.pid}.tmp`);
+        const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
 
-        await writeFile(temporary, image, { flag: "wx" }).catch(async (error: NodeJS.ErrnoException) => {
-            if (error.code !== "EEXIST")
-                throw error;
-            await writeFile(temporary, image);
-        });
-        await rename(temporary, destination).catch(async () => {
-            // Another request may have completed the same cache write first.
-        });
+        await writeFile(temporary, image);
+        await rename(temporary, destination);
 
         return `/api/instagram/images/${filename}`;
     } catch {
@@ -115,7 +123,7 @@ export async function cacheInstagramPostImages<T extends Post | BeholdPost>(post
  * @returns A safe path, or null for invalid filenames.
  */
 export function getInstagramCachedImagePath(filename: string): string | null {
-    if (!/^[a-zA-Z0-9_-]+\\.(avif|gif|jpg|png|webp)$/.test(filename))
+    if (!/^[a-zA-Z0-9_-]+\.(avif|gif|jpg|png|webp)$/.test(filename))
         return null;
 
     return join(CACHE_DIRECTORY, filename);
