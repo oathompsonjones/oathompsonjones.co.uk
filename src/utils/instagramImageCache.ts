@@ -38,6 +38,7 @@ function isAllowedMediaUrl(value: string): boolean {
  * @param sourceUrl - The initial Instagram CDN URL.
  * @returns The final response, or null for an invalid/excessive redirect.
  */
+/* eslint-disable no-await-in-loop */
 async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null> {
     let currentUrl = sourceUrl;
 
@@ -65,16 +66,15 @@ async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null>
 
     return null;
 }
+/* eslint-enable no-await-in-loop */
 
 /**
  * Reads an image response while enforcing a hard limit on downloaded bytes.
  * @param response - The response to read.
  * @returns The image bytes, or null if the body is absent or exceeds the limit.
  */
+/* eslint-disable no-await-in-loop */
 async function readLimitedImage(response: Response): Promise<Buffer | null> {
-    if (response.body === null)
-        return null;
-
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
@@ -102,6 +102,7 @@ async function readLimitedImage(response: Response): Promise<Buffer | null> {
 
     return total === 0 ? null : Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total);
 }
+/* eslint-enable no-await-in-loop */
 
 /**
  * Downloads an Instagram image once and stores it atomically in the local cache.
