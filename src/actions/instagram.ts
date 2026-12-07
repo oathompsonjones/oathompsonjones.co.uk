@@ -7,6 +7,7 @@ import type { ActionResponse } from ".";
 import { cacheInstagramPostImages } from "../utils/instagramImageCache";
 
 const DEFAULT_PAGE_SIZE = 3;
+
 type BasePost = {
     caption?: string;
     comments_count?: number;
