@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "crypto";
-import { mkdir, readFile, rename, writeFile } from "fs/promises";
+import { mkdir, readFile, readdir, rename, writeFile } from "fs/promises";
 import type { InstagramPage } from "../actions/instagram";
 import { join } from "path";
 
@@ -32,6 +32,50 @@ export async function getCachedInstagramPage(after: string | null, size: number)
             return null;
 
         return page;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Collects image URLs referenced by every retained metadata snapshot.
+ * Returns null if any snapshot cannot be read or validated, so cleanup fails safely.
+ * @returns All retained image URLs, or null when the snapshot set is uncertain.
+ */
+export async function getCachedInstagramImageReferences(): Promise<string[] | null> {
+    try {
+        const entries = await readdir(CACHE_DIRECTORY, { withFileTypes: true });
+        const snapshots = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
+        const references: string[] = [];
+
+        for (const entry of snapshots) {
+            const content = await readFile(join(CACHE_DIRECTORY, entry.name), "utf8");
+            const page = JSON.parse(content) as InstagramPage;
+
+            if (!Array.isArray(page.posts) || typeof page.pageInfo?.hasNextPage !== "boolean")
+                return null;
+
+            for (const post of page.posts) {
+                if (post.media_type === "CAROUSEL_ALBUM") {
+                    if (!Array.isArray(post.children?.data))
+                        return null;
+
+                    for (const child of post.children.data) {
+                        if (typeof child.media_url !== "string")
+                            return null;
+
+                        references.push(child.media_url);
+                    }
+                } else {
+                    if (typeof post.media_url !== "string")
+                        return null;
+
+                    references.push(post.media_url);
+                }
+            }
+        }
+
+        return references;
     } catch {
         return null;
     }
