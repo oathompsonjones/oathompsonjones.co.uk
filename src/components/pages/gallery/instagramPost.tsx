@@ -1,7 +1,7 @@
 "use client";
 
-import type { Post } from "actions/instagram";
 import { ChatBubble, Favorite, Instagram } from "@mui/icons-material";
+import type { Post } from "actions/instagram";
 import { Stack, Typography } from "@mui/material";
 import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
