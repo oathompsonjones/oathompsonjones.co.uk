@@ -4,7 +4,7 @@
 import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
-import { cacheInstagramPostImages } from "../utils/instagramImageCache";
+import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
 
 const DEFAULT_PAGE_SIZE = 3;
 
@@ -146,7 +146,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
                 error: null,
                 pageInfo: {
                     endCursor,
-                    hasNextPage: payload.paging?.next !== undefined || endCursor !== null,
+                    hasNextPage: Boolean(payload.paging?.next),
                 },
             };
         }));
@@ -169,7 +169,43 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
                 posts: await cacheInstagramPostImages(filtered),
             };
 
-            await saveInstagramPage(after, pageSize, page);
+            const saved = await saveInstagramPage(after, pageSize, page);
+
+            if (saved && !page.pageInfo.hasNextPage) {
+                const feedPosts: Post[] = [];
+                const visitedCursors = new Set<string>();
+                let cursor: string | null = null;
+                let complete = false;
+
+                while (true) {
+                    const cursorKey = cursor ?? "first";
+
+                    if (visitedCursors.has(cursorKey))
+                        break;
+
+                    visitedCursors.add(cursorKey);
+
+                    const cachedPage = await getCachedInstagramPage(cursor, pageSize);
+
+                    if (cachedPage === null)
+                        break;
+
+                    feedPosts.push(...cachedPage.posts);
+
+                    if (!cachedPage.pageInfo.hasNextPage) {
+                        complete = true;
+                        break;
+                    }
+
+                    if (cachedPage.pageInfo.endCursor === null)
+                        break;
+
+                    cursor = cachedPage.pageInfo.endCursor;
+                }
+
+                if (complete)
+                    await pruneInstagramImageCache(feedPosts);
+            }
 
             return { data: page, success: true };
         }
