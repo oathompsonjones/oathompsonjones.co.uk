@@ -159,8 +159,9 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         );
 
         if (firstSuccess) {
-            const filtered = firstSuccess.data
-                .filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/"));
+            const filtered = firstSuccess.data.filter(
+                (post) => !post.permalink.startsWith("https://www.instagram.com/reel/"),
+            );
 
             const page: InstagramPage = {
                 pageInfo: firstSuccess.pageInfo,
@@ -319,7 +320,7 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
 
         lastError = attempts.find((attempt) => attempt.error !== null)?.error ?? null;
 
-        if (!data.length && lastError)
+        if (data.length === 0 && lastError !== null)
             throw lastError;
     } catch (error) {
         return {
