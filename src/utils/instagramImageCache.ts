@@ -14,6 +14,7 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
+const IMAGE_FETCH_TIMEOUT_MS = 15_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /**
@@ -37,15 +38,17 @@ function isAllowedMediaUrl(value: string): boolean {
  * Fetches a media URL without automatically following redirects.
  * Every redirect destination is validated before a request is made.
  * @param sourceUrl - The initial Instagram CDN URL.
+ * @param signal - Abort signal covering the complete download deadline.
  * @returns The final response, or null for an invalid/excessive redirect.
  */
-async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null> {
+async function fetchAllowedMediaUrl(sourceUrl: string, signal: AbortSignal): Promise<Response | null> {
     let currentUrl = sourceUrl;
 
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
         const response = await fetch(currentUrl, {
             cache: "no-store",
             redirect: "manual",
+            signal,
         });
 
         if (!REDIRECT_STATUSES.has(response.status))
@@ -82,6 +85,7 @@ function getResponseBody(response: Response): ReadableStream<Uint8Array> | null 
  * Reads an image response while enforcing a hard limit on downloaded bytes.
  * @param response - The response to read.
  * @returns The image bytes, or null if the response exceeds the limit.
+ * @throws When the request is aborted while the body is being read.
  */
 async function readLimitedImage(response: Response): Promise<Buffer | null> {
     const body = getResponseBody(response);
@@ -146,7 +150,9 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         if (cachedFile !== undefined)
             return `/api/instagram/images/${cachedFile}`;
 
-        const response = await fetchAllowedMediaUrl(sourceUrl);
+        // One deadline covers every redirect and the complete response-body read.
+        const signal = AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS);
+        const response = await fetchAllowedMediaUrl(sourceUrl, signal);
 
         if (response === null || !response.ok || !isAllowedMediaUrl(response.url))
             return sourceUrl;
@@ -178,16 +184,16 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 
 /**
  * Replaces Instagram CDN URLs with local cached URLs for a page of posts.
- * Carousel children use their parent post ID and child index as stable keys.
+ * Carousel children use their Graph API media IDs as stable keys.
  * @param posts - Instagram Graph API posts.
  * @returns Posts with cached local image URLs where downloads succeeded.
  */
 export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
     return Promise.all(posts.map(async (post) => {
         if (post.media_type === "CAROUSEL_ALBUM") {
-            const cachedChildren = await Promise.all(post.children.data.map(async (child, index) => ({
+            const cachedChildren = await Promise.all(post.children.data.map(async (child) => ({
                 ...child,
-                media_url: await cacheImage(`${post.id}_${index}`, child.media_url),
+                media_url: await cacheImage(child.id, child.media_url),
             })));
 
             return { ...post, children: { data: cachedChildren } };
@@ -201,9 +207,10 @@ export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
  * Removes cached images that are no longer referenced by a fully loaded feed.
  * A grace period protects recently written files from concurrent gallery requests.
  * @param posts - Posts from the verified, complete metadata page chain.
+ * @param retainedSnapshotUrls - Image URLs referenced by every retained metadata snapshot.
  * @returns A promise that resolves when best-effort cleanup has finished.
  */
-export async function pruneInstagramImageCache(posts: Post[]): Promise<void> {
+export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUrls: string[]): Promise<void> {
     const referencedFiles = new Set<string>();
     const imageUrlPattern = /^\/api\/instagram\/images\/([a-zA-Z0-9_-]+\.(?:avif|gif|jpg|png|webp))$/;
 
@@ -213,6 +220,8 @@ export async function pruneInstagramImageCache(posts: Post[]): Promise<void> {
         if (match?.[1] !== undefined)
             referencedFiles.add(match[1]);
     };
+
+    retainedSnapshotUrls.forEach(addImage);
 
     posts.forEach((post) => {
         if (post.media_type === "CAROUSEL_ALBUM") {
