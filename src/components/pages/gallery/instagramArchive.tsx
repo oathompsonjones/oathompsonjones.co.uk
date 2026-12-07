@@ -69,12 +69,8 @@ export function InstagramArchive(): ReactNode {
     });
 
     const imageCount = posts.reduce((count, post) => {
-        if ("mediaType" in post) {
-            if (post.mediaType === "CAROUSEL_ALBUM")
-                return count + post.children.length;
-        } else if (post.media_type === "CAROUSEL_ALBUM") {
+        if (post.media_type === "CAROUSEL_ALBUM")
             return count + post.children.data.length;
-        }
 
         return count + 1;
     }, 0);
