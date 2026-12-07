@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import { access, mkdir, readdir, rename, stat, unlink, writeFile } from "fs/promises";
+import { access, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "fs/promises";
 import type { Post } from "../actions/instagram";
 import { join } from "path";
 import { randomUUID } from "crypto";
+import sharp from "sharp";
 
 const CACHE_DIRECTORY = process.env.INSTAGRAM_IMAGE_CACHE_DIR ?? join(process.cwd(), ".cache", "instagram");
 const IMAGE_TYPES: Record<string, string> = {
@@ -131,54 +132,98 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
     if (!(/^[a-zA-Z0-9_-]+$/).test(key) || !isAllowedMediaUrl(sourceUrl))
         return sourceUrl;
 
+    const thumbnailFilename = `${key}-thumb.webp`;
+    const thumbnailPath = join(CACHE_DIRECTORY, thumbnailFilename);
+    const thumbnailUrl = `/api/instagram/images/${thumbnailFilename}`;
+
     try {
         await mkdir(CACHE_DIRECTORY, { recursive: true });
 
-        const cachedFiles = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
+        try {
+            await access(thumbnailPath);
+
+            return thumbnailUrl;
+        } catch {
+            // Generate a thumbnail from an existing original, or download it below.
+        }
+
+        const cachedFiles = await Promise.all(Object.entries(IMAGE_TYPES).map(async ([contentType, extension]) => {
             const filename = `${key}.${extension}`;
 
             try {
                 await access(join(CACHE_DIRECTORY, filename));
 
-                return filename;
+                return { contentType, filename };
             } catch {
                 return null;
             }
         }));
-        const cachedFile = cachedFiles.find((filename) => filename !== null);
+        const cachedFile = cachedFiles.find((file) => file !== null);
+        let image: Buffer;
 
-        if (cachedFile !== undefined)
-            return `/api/instagram/images/${cachedFile}`;
+        if (cachedFile !== undefined) {
+            image = await readFile(join(CACHE_DIRECTORY, cachedFile.filename));
+        } else {
+            // One deadline covers every redirect and the complete response-body read.
+            const signal = AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS);
+            const response = await fetchAllowedMediaUrl(sourceUrl, signal);
 
-        // One deadline covers every redirect and the complete response-body read.
-        const signal = AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS);
-        const response = await fetchAllowedMediaUrl(sourceUrl, signal);
+            if (response === null || !response.ok || !isAllowedMediaUrl(response.url))
+                return sourceUrl;
 
-        if (response === null || !response.ok || !isAllowedMediaUrl(response.url))
-            return sourceUrl;
+            const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+            const extension = IMAGE_TYPES[contentType];
+            const contentLength = Number(response.headers.get("content-length") ?? 0);
 
-        const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
-        const extension = IMAGE_TYPES[contentType];
-        const contentLength = Number(response.headers.get("content-length") ?? 0);
+            if (extension === undefined || Number.isFinite(contentLength) && contentLength > MAX_IMAGE_SIZE)
+                return sourceUrl;
 
-        if (extension === undefined || Number.isFinite(contentLength) && contentLength > MAX_IMAGE_SIZE)
-            return sourceUrl;
+            const downloaded = await readLimitedImage(response);
 
-        const image = await readLimitedImage(response);
+            if (downloaded === null)
+                return sourceUrl;
 
-        if (image === null)
-            return sourceUrl;
+            image = downloaded;
 
-        const filename = `${key}.${extension}`;
-        const destination = join(CACHE_DIRECTORY, filename);
-        const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
+            const originalFilename = `${key}.${extension}`;
+            const originalPath = join(CACHE_DIRECTORY, originalFilename);
+            const temporaryOriginal = join(CACHE_DIRECTORY, `${originalFilename}.${randomUUID()}.tmp`);
 
-        await writeFile(temporary, image);
-        await rename(temporary, destination);
+            await writeFile(temporaryOriginal, image);
+            await rename(temporaryOriginal, originalPath);
+        }
 
-        return `/api/instagram/images/${filename}`;
+        const thumbnail = await sharp(image)
+            .rotate()
+            .resize({ width: 800, withoutEnlargement: true })
+            .webp({ quality: 80 })
+            .toBuffer();
+        const temporaryThumbnail = join(CACHE_DIRECTORY, `${thumbnailFilename}.${randomUUID()}.tmp`);
+
+        await writeFile(temporaryThumbnail, thumbnail);
+        await rename(temporaryThumbnail, thumbnailPath);
+
+        return thumbnailUrl;
     } catch {
-        return sourceUrl;
+        // If thumbnail generation fails but an original is available, serve the original.
+        try {
+            const originals = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
+                const filename = `${key}.${extension}`;
+
+                try {
+                    await access(join(CACHE_DIRECTORY, filename));
+
+                    return filename;
+                } catch {
+                    return null;
+                }
+            }));
+            const original = originals.find((filename) => filename !== null);
+
+            return original === undefined ? sourceUrl : `/api/instagram/images/${original}`;
+        } catch {
+            return sourceUrl;
+        }
     }
 }
 
@@ -211,14 +256,14 @@ export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
  * @returns A promise that resolves when best-effort cleanup has finished.
  */
 export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUrls: string[]): Promise<void> {
-    const referencedFiles = new Set<string>();
-    const imageUrlPattern = /^\/api\/instagram\/images\/([a-zA-Z0-9_-]+\.(?:avif|gif|jpg|png|webp))$/;
+    const referencedKeys = new Set<string>();
+    const imageUrlPattern = /^\/api\/instagram\/images\/([a-zA-Z0-9_-]+)\.(?:avif|gif|jpg|png|webp)$/;
 
     const addImage = (url: string): void => {
         const match = imageUrlPattern.exec(url);
 
         if (match?.[1] !== undefined)
-            referencedFiles.add(match[1]);
+            referencedKeys.add(match[1].endsWith("-thumb") ? match[1].slice(0, -6) : match[1]);
     };
 
     retainedSnapshotUrls.forEach(addImage);
@@ -238,8 +283,12 @@ export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUr
         const gracePeriod = 24 * 60 * 60 * 1000;
 
         await Promise.all(entries.map(async (entry) => {
-            if (!entry.isFile() || !imageUrlPattern.test(`/api/instagram/images/${entry.name}`) ||
-                referencedFiles.has(entry.name))
+            const filename = entry.name;
+            const isOriginal = /^[a-zA-Z0-9_-]+\.(?:avif|gif|jpg|png|webp)$/.test(filename);
+            const isThumbnail = /^[a-zA-Z0-9_-]+-thumb\.webp$/.test(filename);
+            const cacheKey = filename.replace(/(?:-thumb)?\.(?:avif|gif|jpg|png|webp)$/, "");
+
+            if (!entry.isFile() || (!isOriginal && !isThumbnail) || referencedKeys.has(cacheKey))
                 return;
 
             try {
