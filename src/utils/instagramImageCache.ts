@@ -249,9 +249,13 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         if (originalFilename !== null)
             return `/api/instagram/images/${originalFilename}`;
 
-        const original = await findCachedOriginal(key);
+        try {
+            const original = await findCachedOriginal(key);
 
-        return original === null ? sourceUrl : `/api/instagram/images/${original.filename}`;
+            return original === null ? sourceUrl : `/api/instagram/images/${original.filename}`;
+        } catch {
+            return sourceUrl;
+        }
     }
 }
 
