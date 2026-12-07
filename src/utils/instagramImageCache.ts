@@ -138,7 +138,7 @@ async function findCachedOriginal(key: string): Promise<{ filename: string; imag
         const filename = `${key}.${extension}`;
 
         try {
-            await access(join(CACHE_DIRECTORY, filename));
+            await access(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename));
 
             return filename;
         } catch {
@@ -152,7 +152,7 @@ async function findCachedOriginal(key: string): Promise<{ filename: string; imag
 
     return {
         filename,
-        image: await readFile(join(CACHE_DIRECTORY, filename)),
+        image: await readFile(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename)),
     };
 }
 
@@ -185,8 +185,8 @@ async function downloadOriginal(key: string, sourceUrl: string): Promise<{ filen
     const destination = join(CACHE_DIRECTORY, filename);
     const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
 
-    await writeFile(temporary, image);
-    await rename(temporary, destination);
+    await writeFile(/*turbopackIgnore: true*/ temporary, image);
+    await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ destination);
 
     return { filename, image };
 }
@@ -206,8 +206,8 @@ async function createThumbnail(key: string, image: Buffer): Promise<string> {
         .toBuffer();
     const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
 
-    await writeFile(temporary, thumbnail);
-    await rename(temporary, join(CACHE_DIRECTORY, filename));
+    await writeFile(/*turbopackIgnore: true*/ temporary, thumbnail);
+    await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename));
 
     return `/api/instagram/images/${filename}`;
 }
@@ -223,11 +223,11 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         return sourceUrl;
 
     const thumbnailFilename = `${key}-thumb.webp`;
-    const thumbnailPath = join(CACHE_DIRECTORY, thumbnailFilename);
+    const thumbnailPath = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, thumbnailFilename);
     let originalFilename: string | null = null;
 
     try {
-        await mkdir(CACHE_DIRECTORY, { recursive: true });
+        await mkdir(/*turbopackIgnore: true*/ CACHE_DIRECTORY, { recursive: true });
 
         try {
             await access(thumbnailPath);
@@ -311,7 +311,7 @@ export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUr
     });
 
     try {
-        const entries = await readdir(CACHE_DIRECTORY, { withFileTypes: true });
+        const entries = await readdir(/*turbopackIgnore: true*/ CACHE_DIRECTORY, { withFileTypes: true });
         const gracePeriod = 24 * 60 * 60 * 1000;
 
         await Promise.all(entries.map(async (entry) => {
@@ -324,10 +324,10 @@ export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUr
                 return;
 
             try {
-                const details = await stat(join(CACHE_DIRECTORY, entry.name));
+                const details = await stat(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name));
 
                 if (Date.now() - details.mtimeMs >= gracePeriod)
-                    await unlink(join(CACHE_DIRECTORY, entry.name));
+                    await unlink(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name));
             } catch {
                 // Ignore files that disappear or become inaccessible during cleanup.
             }
@@ -346,5 +346,5 @@ export function getInstagramCachedImagePath(filename: string): string | null {
     if (!(/^[a-zA-Z0-9_-]+\.(avif|gif|jpg|png|webp)$/).test(filename))
         return null;
 
-    return join(CACHE_DIRECTORY, filename);
+    return join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename);
 }
