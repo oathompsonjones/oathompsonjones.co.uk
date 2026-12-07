@@ -316,8 +316,8 @@ export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUr
 
         await Promise.all(entries.map(async (entry) => {
             const filename = entry.name;
-            const isOriginal = /^[a-zA-Z0-9_-]+\.(?:avif|gif|jpg|png|webp)$/.test(filename);
-            const isThumbnail = /^[a-zA-Z0-9_-]+-thumb\.webp$/.test(filename);
+            const isOriginal = (/^[a-zA-Z0-9_-]+\.(?:avif|gif|jpg|png|webp)$/).test(filename);
+            const isThumbnail = (/^[a-zA-Z0-9_-]+-thumb\.webp$/).test(filename);
             const cacheKey = filename.replace(/(?:-thumb)?\.(?:avif|gif|jpg|png|webp)$/, "");
 
             if (!entry.isFile() || !isOriginal && !isThumbnail || referencedKeys.has(cacheKey))
