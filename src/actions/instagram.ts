@@ -167,7 +167,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
                 posts: await cacheInstagramPostImages(filtered),
             };
 
-            await saveInstagramPage(after, page);
+            await saveInstagramPage(after, pageSize, page);
 
             return { data: page, success: true };
         }
@@ -177,7 +177,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         lastError = error instanceof Error ? error : new Error("Internal server error");
     }
 
-    const cachedPage = await getCachedInstagramPage(after);
+    const cachedPage = await getCachedInstagramPage(after, pageSize);
 
     if (cachedPage)
         return { data: cachedPage, success: true };
