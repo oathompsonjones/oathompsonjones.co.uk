@@ -182,8 +182,8 @@ async function downloadOriginal(key: string, sourceUrl: string): Promise<{ filen
         return null;
 
     const filename = `${key}.${extension}`;
-    const destination = join(CACHE_DIRECTORY, filename);
-    const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
+    const destination = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename);
+    const temporary = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
 
     await writeFile(/*turbopackIgnore: true*/ temporary, image);
     await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ destination);
@@ -204,7 +204,7 @@ async function createThumbnail(key: string, image: Buffer): Promise<string> {
         .resize({ width: 800, withoutEnlargement: true })
         .webp({ quality: 80 })
         .toBuffer();
-    const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
+    const temporary = join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
 
     await writeFile(/*turbopackIgnore: true*/ temporary, thumbnail);
     await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, filename));
