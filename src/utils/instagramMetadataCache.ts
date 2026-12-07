@@ -42,7 +42,7 @@ export async function getCachedInstagramPage(after: string | null, size: number)
  * Returns null if any snapshot cannot be read or validated, so cleanup fails safely.
  * @returns All retained image URLs, or null when the snapshot set is uncertain.
  */
-export async function getCachedInstagramImageReferences(): Promise<string[] | null> {
+export async function getCachedImageRefs(): Promise<string[] | null> {
     try {
         const entries = await readdir(CACHE_DIRECTORY, { withFileTypes: true });
         const snapshots = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
@@ -50,14 +50,14 @@ export async function getCachedInstagramImageReferences(): Promise<string[] | nu
             const content = await readFile(join(CACHE_DIRECTORY, entry.name), "utf8");
             const page = JSON.parse(content) as InstagramPage;
 
-            if (!Array.isArray(page.posts) || typeof page.pageInfo?.hasNextPage !== "boolean")
+            if (!Array.isArray(page.posts) || typeof page.pageInfo.hasNextPage !== "boolean")
                 return null;
 
             const references: string[] = [];
 
             for (const post of page.posts) {
                 if (post.media_type === "CAROUSEL_ALBUM") {
-                    if (!Array.isArray(post.children?.data))
+                    if (!Array.isArray(post.children.data))
                         return null;
 
                     for (const child of post.children.data) {
