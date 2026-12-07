@@ -46,14 +46,14 @@ export async function getCachedInstagramImageReferences(): Promise<string[] | nu
     try {
         const entries = await readdir(CACHE_DIRECTORY, { withFileTypes: true });
         const snapshots = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
-        const references: string[] = [];
-
-        for (const entry of snapshots) {
+        const snapshotReferences = await Promise.all(snapshots.map(async (entry): Promise<string[] | null> => {
             const content = await readFile(join(CACHE_DIRECTORY, entry.name), "utf8");
             const page = JSON.parse(content) as InstagramPage;
 
             if (!Array.isArray(page.posts) || typeof page.pageInfo?.hasNextPage !== "boolean")
                 return null;
+
+            const references: string[] = [];
 
             for (const post of page.posts) {
                 if (post.media_type === "CAROUSEL_ALBUM") {
@@ -73,9 +73,14 @@ export async function getCachedInstagramImageReferences(): Promise<string[] | nu
                     references.push(post.media_url);
                 }
             }
-        }
 
-        return references;
+            return references;
+        }));
+
+        if (snapshotReferences.some((references) => references === null))
+            return null;
+
+        return snapshotReferences.flatMap((references) => references ?? []);
     } catch {
         return null;
     }
