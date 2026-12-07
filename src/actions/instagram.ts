@@ -2,9 +2,10 @@
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import { readFile, writeFile } from "fs/promises";
-import { cacheInstagramPostImages } from "../utils/instagramImageCache";
 import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import { cacheInstagramPostImages } from "../utils/instagramImageCache";
 import type { ActionResponse } from ".";
+
 const DEFAULT_PAGE_SIZE = 3;
 
 type BasePost = {
