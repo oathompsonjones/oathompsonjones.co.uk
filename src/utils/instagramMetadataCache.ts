@@ -25,7 +25,7 @@ function getPageKey(after: string | null, size: number): string {
 export async function getCachedInstagramPage(after: string | null, size: number): Promise<InstagramPage | null> {
     try {
         const key = getPageKey(after, size);
-        const content = await readFile(join(CACHE_DIRECTORY, `${key}.json`), "utf8");
+        const content = await readFile(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, `${key}.json`), "utf8");
         const page = JSON.parse(content) as InstagramPage;
 
         if (!Array.isArray(page.posts) || typeof page.pageInfo.hasNextPage !== "boolean")
@@ -44,10 +44,10 @@ export async function getCachedInstagramPage(after: string | null, size: number)
  */
 export async function getCachedImageRefs(): Promise<string[] | null> {
     try {
-        const entries = await readdir(CACHE_DIRECTORY, { withFileTypes: true });
+        const entries = await readdir(/*turbopackIgnore: true*/ CACHE_DIRECTORY, { withFileTypes: true });
         const snapshots = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
         const snapshotReferences = await Promise.all(snapshots.map(async (entry): Promise<string[] | null> => {
-            const content = await readFile(join(CACHE_DIRECTORY, entry.name), "utf8");
+            const content = await readFile(/*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ CACHE_DIRECTORY, entry.name), "utf8");
             const page = JSON.parse(content) as InstagramPage;
 
             if (!Array.isArray(page.posts) || typeof page.pageInfo.hasNextPage !== "boolean")
@@ -95,14 +95,14 @@ export async function getCachedImageRefs(): Promise<string[] | null> {
  */
 export async function saveInstagramPage(after: string | null, size: number, page: InstagramPage): Promise<boolean> {
     try {
-        await mkdir(CACHE_DIRECTORY, { recursive: true });
+        await mkdir(/*turbopackIgnore: true*/ CACHE_DIRECTORY, { recursive: true });
 
         const key = getPageKey(after, size);
         const destination = join(CACHE_DIRECTORY, `${key}.json`);
         const temporary = join(CACHE_DIRECTORY, `${key}.${randomUUID()}.tmp`);
 
-        await writeFile(temporary, JSON.stringify(page), "utf8");
-        await rename(temporary, destination);
+        await writeFile(/*turbopackIgnore: true*/ temporary, JSON.stringify(page), "utf8");
+        await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ destination);
 
         return true;
     } catch {
