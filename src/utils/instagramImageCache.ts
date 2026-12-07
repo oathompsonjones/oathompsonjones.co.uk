@@ -13,6 +13,8 @@ const IMAGE_TYPES: Record<string, string> = {
     "image/webp": "webp",
 };
 const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /**
  * Checks that an Instagram media URL points at an expected image CDN.
@@ -28,6 +30,77 @@ function isAllowedMediaUrl(value: string): boolean {
     } catch {
         return false;
     }
+}
+
+/**
+ * Fetches a media URL without automatically following redirects.
+ * Every redirect destination is validated before a request is made.
+ * @param sourceUrl - The initial Instagram CDN URL.
+ * @returns The final response, or null for an invalid/excessive redirect.
+ */
+async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null> {
+    let currentUrl = sourceUrl;
+
+    for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+        const response = await fetch(currentUrl, {
+            cache: "no-store",
+            redirect: "manual",
+        });
+
+        if (!REDIRECT_STATUSES.has(response.status))
+            return response;
+
+        const location = response.headers.get("location");
+
+        if (location === null || redirects === MAX_REDIRECTS)
+            return null;
+
+        const nextUrl = new URL(location, currentUrl).toString();
+
+        if (!isAllowedMediaUrl(nextUrl))
+            return null;
+
+        currentUrl = nextUrl;
+    }
+
+    return null;
+}
+
+/**
+ * Reads an image response while enforcing a hard limit on downloaded bytes.
+ * @param response - The response to read.
+ * @returns The image bytes, or null if the body is absent or exceeds the limit.
+ */
+async function readLimitedImage(response: Response): Promise<Buffer | null> {
+    if (response.body === null)
+        return null;
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+
+            if (done)
+                break;
+
+            total += value.byteLength;
+
+            if (total > MAX_IMAGE_SIZE) {
+                await reader.cancel();
+
+                return null;
+            }
+
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    return total === 0 ? null : Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total);
 }
 
 /**
@@ -59,21 +132,21 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         if (cachedFile !== undefined)
             return `/api/instagram/images/${cachedFile}`;
 
-        const response = await fetch(sourceUrl, { cache: "no-store" });
+        const response = await fetchAllowedMediaUrl(sourceUrl);
 
-        if (!response.ok || !isAllowedMediaUrl(response.url))
+        if (response === null || !response.ok || !isAllowedMediaUrl(response.url))
             return sourceUrl;
 
         const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
         const extension = IMAGE_TYPES[contentType];
         const contentLength = Number(response.headers.get("content-length") ?? 0);
 
-        if (extension === undefined || contentLength > MAX_IMAGE_SIZE)
+        if (extension === undefined || Number.isFinite(contentLength) && contentLength > MAX_IMAGE_SIZE)
             return sourceUrl;
 
-        const image = Buffer.from(await response.arrayBuffer());
+        const image = await readLimitedImage(response);
 
-        if (image.length === 0 || image.length > MAX_IMAGE_SIZE)
+        if (image === null)
             return sourceUrl;
 
         const filename = `${key}.${extension}`;
@@ -116,7 +189,7 @@ export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
  * @returns A safe path, or null for invalid filenames.
  */
 export function getInstagramCachedImagePath(filename: string): string | null {
-    if (!(/^[a-zA-Z0-9_-]+\.(avif|gif|jpg|png|webp)$/).test(filename))
+    if (!(/^[a-zA-Z0-9_-]+\\.(avif|gif|jpg|png|webp)$/).test(filename))
         return null;
 
     return join(CACHE_DIRECTORY, filename);
