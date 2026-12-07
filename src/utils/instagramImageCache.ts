@@ -192,7 +192,7 @@ export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
  */
 export async function pruneInstagramImageCache(posts: Post[]): Promise<void> {
     const referencedFiles = new Set<string>();
-    const imageUrlPattern = /^\\/api\\/instagram\\/images\\/([a-zA-Z0-9_-]+\\.(?:avif|gif|jpg|png|webp))$/;
+    const imageUrlPattern = /^\/api\/instagram\/images\/([a-zA-Z0-9_-]+\.(?:avif|gif|jpg|png|webp))$/;
 
     const addImage = (url: string): void => {
         const match = imageUrlPattern.exec(url);
@@ -237,7 +237,7 @@ export async function pruneInstagramImageCache(posts: Post[]): Promise<void> {
  * @returns A safe path, or null for invalid filenames.
  */
 export function getInstagramCachedImagePath(filename: string): string | null {
-    if (!(/^[a-zA-Z0-9_-]+\\.(avif|gif|jpg|png|webp)$/).test(filename))
+    if (!(/^[a-zA-Z0-9_-]+\.(avif|gif|jpg|png|webp)$/).test(filename))
         return null;
 
     return join(CACHE_DIRECTORY, filename);
