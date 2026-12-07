@@ -2,9 +2,9 @@
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import { readFile, writeFile } from "fs/promises";
-import type { ActionResponse } from ".";
 import { cacheInstagramPostImages } from "../utils/instagramImageCache";
 import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import type { ActionResponse } from ".";
 const DEFAULT_PAGE_SIZE = 3;
 
 type BasePost = {
@@ -328,8 +328,12 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
         };
     }
 
+    const filtered = data.filter(
+        (post) => !post.permalink.startsWith("https://www.instagram.com/reel/"),
+    );
+
     return {
-        data: await cacheInstagramPostImages(data.filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/"))),
+        data: await cacheInstagramPostImages(filtered),
         success: true,
     };
 }
