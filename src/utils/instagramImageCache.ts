@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import { access, mkdir, rename, writeFile } from "fs/promises";
+import { access, mkdir, readdir, rename, stat, unlink, writeFile } from "fs/promises";
 import type { Post } from "../actions/instagram";
 import { join } from "path";
 import { randomUUID } from "crypto";
@@ -182,6 +182,53 @@ export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
 
         return { ...post, media_url: await cacheImage(post.id, post.media_url) };
     }));
+}
+
+/**
+ * Removes cached images that are no longer referenced by a fully loaded feed.
+ * A grace period protects recently written files from concurrent gallery requests.
+ * @param posts - Posts from the verified, complete metadata page chain.
+ * @returns A promise that resolves when best-effort cleanup has finished.
+ */
+export async function pruneInstagramImageCache(posts: Post[]): Promise<void> {
+    const referencedFiles = new Set<string>();
+    const imageUrlPattern = /^\\/api\\/instagram\\/images\\/([a-zA-Z0-9_-]+\\.(?:avif|gif|jpg|png|webp))$/;
+
+    const addImage = (url: string): void => {
+        const match = imageUrlPattern.exec(url);
+
+        if (match?.[1] !== undefined)
+            referencedFiles.add(match[1]);
+    };
+
+    posts.forEach((post) => {
+        if (post.media_type === "CAROUSEL_ALBUM")
+            post.children.data.forEach((child) => addImage(child.media_url));
+        else
+            addImage(post.media_url);
+    });
+
+    try {
+        const entries = await readdir(CACHE_DIRECTORY, { withFileTypes: true });
+        const gracePeriod = 24 * 60 * 60 * 1000;
+
+        await Promise.all(entries.map(async (entry) => {
+            if (!entry.isFile() || !imageUrlPattern.test(`/api/instagram/images/${entry.name}`) ||
+                referencedFiles.has(entry.name))
+                return;
+
+            try {
+                const details = await stat(join(CACHE_DIRECTORY, entry.name));
+
+                if (Date.now() - details.mtimeMs >= gracePeriod)
+                    await unlink(join(CACHE_DIRECTORY, entry.name));
+            } catch {
+                // Ignore files that disappear or become inaccessible during cleanup.
+            }
+        }));
+    } catch {
+        // Image cleanup is best-effort and must not affect gallery responses.
+    }
 }
 
 /**
