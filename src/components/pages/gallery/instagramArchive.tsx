@@ -1,13 +1,13 @@
 "use client";
 
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { useCallback } from "react";
+import type { InfinitePaginationPage } from "hooks/useInfinitePagination";
+import type { InstagramPage } from "actions/instagram";
+import type { ReactNode } from "react";
 import { InstagramPost } from "components/pages/gallery/instagramPost";
 import { SkeletonMasonry } from "components/skeletonMasonry";
+import { useCallback } from "react";
 import { useInfinitePagination } from "hooks/useInfinitePagination";
-import type { InstagramPage } from "actions/instagram";
-import type { InfinitePaginationPage } from "hooks/useInfinitePagination";
-import type { ReactNode } from "react";
 
 const SKELETON_COUNT = 8;
 const COLUMNS = { lg: 5, md: 4, sm: 3, xl: 6, xs: 1 };
