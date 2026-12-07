@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
 import { getInstagramCachedImagePath } from "../../../../../utils/instagramImageCache";
+import { readFile } from "fs/promises";
 
 const CONTENT_TYPES: Record<string, string> = {
     avif: "image/avif",
