@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import { access, mkdir, rename, writeFile } from "fs/promises";
-import { randomUUID } from "crypto";
-import { join } from "path";
 import type { Post } from "../actions/instagram";
+import { join } from "path";
+import { randomUUID } from "crypto";
 
 const CACHE_DIRECTORY = process.env.INSTAGRAM_IMAGE_CACHE_DIR ?? join(process.cwd(), ".cache", "instagram");
 const IMAGE_TYPES: Record<string, string> = {
