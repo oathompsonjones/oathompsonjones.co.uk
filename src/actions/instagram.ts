@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
+import { cacheInstagramPostImages } from "utils/instagramImageCache";
 import { DEFAULT_PAGE_SIZE } from "app/api/instagram/posts/route";
 
 type BasePost = {
@@ -181,7 +182,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
             return {
                 data: {
                     pageInfo: firstSuccess.pageInfo,
-                    posts: filtered,
+                    posts: await cacheInstagramPostImages(filtered),
                 },
                 success: true,
             };
@@ -216,7 +217,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
                 endCursor: null,
                 hasNextPage: false,
             },
-            posts: fallback.data.slice(0, pageSize),
+            posts: await cacheInstagramPostImages(fallback.data.slice(0, pageSize)),
         },
         success: true,
     };
@@ -363,7 +364,7 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
     }
 
     return {
-        data: data.filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/")),
+        data: await cacheInstagramPostImages(data.filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/"))),
         success: true,
     };
 }
