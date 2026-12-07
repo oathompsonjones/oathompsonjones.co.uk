@@ -193,7 +193,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
                     feedPosts.push(...cachedPage.posts);
 
                     if (!cachedPage.pageInfo.hasNextPage) {
-                        complete = true;
+                        complete = cursor === after;
                         break;
                     }
 
