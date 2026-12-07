@@ -1,9 +1,9 @@
 "use client";
 
 import { Box, Button, Stack, Typography } from "@mui/material";
+import { InstagramPost } from "components/pages/gallery/instagramPost";
 import type { InfinitePaginationPage } from "hooks/useInfinitePagination";
 import type { InstagramPage } from "actions/instagram";
-import { InstagramPost } from "components/pages/gallery/instagramPost";
 import type { ReactNode } from "react";
 import { SkeletonMasonry } from "components/skeletonMasonry";
 import { useCallback } from "react";
