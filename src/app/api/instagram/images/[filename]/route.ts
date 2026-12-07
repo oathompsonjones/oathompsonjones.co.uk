@@ -1,6 +1,6 @@
 import { readFile } from "fs/promises";
 import { NextResponse } from "next/server";
-import { getInstagramCachedImagePath } from "../../../../utils/instagramImageCache";
+import { getInstagramCachedImagePath } from "../../../../../utils/instagramImageCache";
 
 const CONTENT_TYPES: Record<string, string> = {
     avif: "image/avif",
@@ -12,14 +12,16 @@ const CONTENT_TYPES: Record<string, string> = {
 
 /**
  * Serves an image from the persistent Instagram image cache.
- * @param params - Dynamic route parameters.
+ * @param _request - The incoming HTTP request.
+ * @param context - The route context.
+ * @param context.params - Dynamic route parameters.
  * @returns The cached image, or a 404 response.
  */
 export async function GET(
     _request: Request,
-    { params }: { params: Promise<{ filename: string; }>; },
+    context: { params: Promise<{ filename: string; }>; },
 ): Promise<NextResponse> {
-    const { filename } = await params;
+    const { filename } = await context.params;
     const path = getInstagramCachedImagePath(filename);
 
     if (path === null)
@@ -28,15 +30,14 @@ export async function GET(
     try {
         const image = await readFile(path);
         const extension = filename.split(".").at(-1) ?? "";
+        const headers = new Headers();
 
-        return new NextResponse(image, {
-            headers: {
-                "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
-                "Content-Length": String(image.length),
-                "Content-Type": CONTENT_TYPES[extension],
-                "X-Content-Type-Options": "nosniff",
-            },
-        });
+        headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+        headers.set("Content-Length", String(image.length));
+        headers.set("Content-Type", CONTENT_TYPES[extension]);
+        headers.set("X-Content-Type-Options", "nosniff");
+
+        return new NextResponse(image, { headers });
     } catch {
         return new NextResponse(null, { status: 404 });
     }
