@@ -1,9 +1,12 @@
 "use server";
 
 /* eslint-disable @typescript-eslint/naming-convention */
+import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
+import { getCachedImageRefs, getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
-import { DEFAULT_PAGE_SIZE } from "app/api/instagram/posts/route";
+
+const DEFAULT_PAGE_SIZE = 3;
 
 type BasePost = {
     caption?: string;
@@ -19,6 +22,7 @@ type BasePost = {
 type CarouselPost = BasePost & {
     children: {
         data: Array<{
+            id: string;
             media_type: SingleMediaType;
             media_url: string;
         }>;
@@ -54,30 +58,12 @@ type DataRes = {
     };
 };
 
-type BeholdBasePost = Omit<Post, "media_url"> & {
-    mediaUrl: string;
-};
-
-type BeholdCarouselPost = BeholdBasePost & {
-    children: Array<{
-        mediaType: SingleMediaType;
-        mediaUrl: string;
-    }>;
-    mediaType: MediaType;
-};
-
-type BeholdSinglePost = BeholdBasePost & {
-    mediaType: SingleMediaType;
-};
-
-export type BeholdPost = BeholdCarouselPost | BeholdSinglePost;
-
 export type InstagramPage = {
     pageInfo: {
         endCursor: string | null;
         hasNextPage: boolean;
     };
-    posts: Array<BeholdPost | Post>;
+    posts: Post[];
 };
 
 /**
@@ -92,9 +78,50 @@ function getSafePageSize(size: number): number {
     return Math.min(Math.floor(size), 20);
 }
 
+/* eslint-disable no-await-in-loop */
+/**
+ * Prunes image files only after verifying the complete cached pagination chain.
+ * @param finalCursor - Cursor used to fetch the final page.
+ * @param pageSize - Page size used for all cached pages.
+ */
+async function pruneCompleteInstagramFeed(finalCursor: string | null, pageSize: number): Promise<void> {
+    const feedPosts: Post[] = [];
+    const visitedCursors = new Set<string | null>();
+    let cursor: string | null = null;
+
+    while (!visitedCursors.has(cursor)) {
+        visitedCursors.add(cursor);
+
+        const cachedPage = await getCachedInstagramPage(cursor, pageSize);
+
+        if (cachedPage === null)
+            return;
+
+        feedPosts.push(...cachedPage.posts);
+
+        if (!cachedPage.pageInfo.hasNextPage) {
+            if (cursor === finalCursor) {
+                const retainedSnapshotUrls = await getCachedImageRefs();
+
+                // If any retained snapshot is unreadable, preserve all cached images.
+                if (retainedSnapshotUrls !== null)
+                    await pruneInstagramImageCache(feedPosts, retainedSnapshotUrls);
+            }
+
+            return;
+        }
+
+        if (cachedPage.pageInfo.endCursor === null)
+            return;
+
+        cursor = cachedPage.pageInfo.endCursor;
+    }
+}
+/* eslint-enable no-await-in-loop */
+
 /**
  * Fetches one cursor-based page of Instagram posts.
- * Falls back to Behold only for the first page.
+ * Falls back to the last persisted page snapshot when the live API is unavailable.
  * @param params - Cursor pagination parameters.
  * @param params.after - Fetches records after this cursor.
  * @param params.size - Number of posts to fetch.
@@ -117,7 +144,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         "permalink",
         "timestamp",
         "username",
-        "children{media_type, media_url}",
+        "children{id, media_type, media_url}",
     ].join(",");
 
     const query = new URLSearchParams({
@@ -161,7 +188,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
                 error: null,
                 pageInfo: {
                     endCursor,
-                    hasNextPage: payload.paging?.next !== undefined || endCursor !== null,
+                    hasNextPage: Boolean(payload.paging?.next),
                 },
             };
         }));
@@ -175,16 +202,21 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         );
 
         if (firstSuccess) {
-            const filtered = firstSuccess.data
-                .filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/"));
+            const filtered = firstSuccess.data.filter(
+                (post) => !post.permalink.startsWith("https://www.instagram.com/reel/"),
+            );
 
-            return {
-                data: {
-                    pageInfo: firstSuccess.pageInfo,
-                    posts: filtered,
-                },
-                success: true,
+            const page: InstagramPage = {
+                pageInfo: firstSuccess.pageInfo,
+                posts: await cacheInstagramPostImages(filtered),
             };
+
+            const saved = await saveInstagramPage(after, pageSize, page);
+
+            if (saved && !page.pageInfo.hasNextPage)
+                await pruneCompleteInstagramFeed(after, pageSize);
+
+            return { data: page, success: true };
         }
 
         lastError = attempts.find((attempt) => attempt.error !== null)?.error ?? null;
@@ -192,33 +224,14 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         lastError = error instanceof Error ? error : new Error("Internal server error");
     }
 
-    if (after !== null) {
-        return {
-            error: lastError ?? new Error("Failed to fetch Instagram posts."),
-            success: false,
-        };
-    }
+    const cachedPage = await getCachedInstagramPage(after, pageSize);
 
-    const fallback = await behold();
-
-    if (!fallback.success) {
-        return {
-            error: fallback.error instanceof Error
-                ? fallback.error
-                : lastError ?? new Error("Failed to fetch Instagram posts."),
-            success: false,
-        };
-    }
+    if (cachedPage !== null)
+        return { data: cachedPage, success: true };
 
     return {
-        data: {
-            pageInfo: {
-                endCursor: null,
-                hasNextPage: false,
-            },
-            posts: fallback.data.slice(0, pageSize),
-        },
-        success: true,
+        error: lastError ?? new Error("Failed to fetch Instagram posts, and no cached page is available."),
+        success: false,
     };
 }
 
@@ -312,7 +325,7 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
         "permalink",
         "timestamp",
         "username",
-        "children{media_type, media_url}",
+        "children{id, media_type, media_url}",
     ].join(",");
 
     const query = `fields=${fields}&access_token=${process.env.INSTAGRAM_ACCESS_TOKEN}`;
@@ -353,7 +366,7 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
 
         lastError = attempts.find((attempt) => attempt.error !== null)?.error ?? null;
 
-        if (!data.length && lastError)
+        if (data.length === 0 && lastError !== null)
             throw lastError;
     } catch (error) {
         return {
@@ -362,30 +375,12 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
         };
     }
 
+    const filtered = data.filter(
+        (post) => !post.permalink.startsWith("https://www.instagram.com/reel/"),
+    );
+
     return {
-        data: data.filter((post) => !post.permalink.startsWith("https://www.instagram.com/reel/")),
+        data: await cacheInstagramPostImages(filtered),
         success: true,
     };
-}
-
-/**
- * Uses the Behold API to get the latest Instagram posts.
- * Acts as a fallback when the official API fails.
- * Only the latest six posts are fetched, as I'm not paying for a fallback.
- * @returns The latest Instagram posts.
- */
-export async function behold(): Promise<ActionResponse<BeholdPost[]>> {
-    const url = "https://feeds.behold.so/waaIKjdqb9WsriY3BCih";
-
-    try {
-        const response = await fetch(url);
-        const data = await response.json() as { posts: BeholdPost[]; };
-
-        return { data: data.posts, success: true };
-    } catch (error) {
-        return {
-            error: error instanceof Error ? error : new Error(String(error)),
-            success: false,
-        };
-    }
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import type { BeholdPost, Post } from "actions/instagram";
 import { ChatBubble, Favorite, Instagram } from "@mui/icons-material";
 import { Stack, Typography } from "@mui/material";
 import { useCallback, useState } from "react";
 import { Card } from "components/card";
 import Link from "next/link";
+import type { Post } from "actions/instagram";
 import type { ReactNode } from "react";
 
 /**
@@ -14,16 +14,13 @@ import type { ReactNode } from "react";
  * @param props.post - The Instagram post to render.
  * @returns An element which renders an Instagram post.
  */
-export function InstagramPost({ post }: { readonly post: BeholdPost | Post; }): ReactNode {
-    const isBeholdPost = (_post: BeholdPost | Post): _post is BeholdPost => "mediaType" in post;
-    const isBehold = isBeholdPost(post);
-
+export function InstagramPost({ post }: { readonly post: Post; }): ReactNode {
     // Posts with multiple images recursively call this element.
-    if ((isBehold ? post.mediaType : post.media_type) === "CAROUSEL_ALBUM") {
+    if (post.media_type === "CAROUSEL_ALBUM") {
         if (!("children" in post))
             return null;
 
-        return (isBehold ? post.children : post.children.data)
+        return post.children.data
             .map((image, i) => <InstagramPost key={i} post={{ ...post, ...image }} />);
     }
 
@@ -109,7 +106,7 @@ export function InstagramPost({ post }: { readonly post: BeholdPost | Post; }): 
             </Card.ActionArea>
             <Card.Media
                 component="img"
-                image={isBehold ? post.mediaUrl : post.media_url}
+                image={post.media_url}
                 onLoad={handleLoad}
                 style={{
                     aspectRatio: loaded ? undefined : "1 / 1",
