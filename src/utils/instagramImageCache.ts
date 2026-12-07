@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import { randomUUID } from "crypto";
 import { access, mkdir, rename, writeFile } from "fs/promises";
+import { randomUUID } from "crypto";
 import { join } from "path";
 import type { Post } from "../actions/instagram";
 
@@ -48,6 +48,7 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 
             try {
                 await access(join(CACHE_DIRECTORY, filename));
+
                 return filename;
             } catch {
                 return null;
@@ -63,7 +64,7 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         if (!response.ok || !isAllowedMediaUrl(response.url))
             return sourceUrl;
 
-        const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+        const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
         const extension = IMAGE_TYPES[contentType];
         const contentLength = Number(response.headers.get("content-length") ?? 0);
 
