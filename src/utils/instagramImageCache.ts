@@ -128,13 +128,100 @@ async function readLimitedImage(response: Response): Promise<Buffer | null> {
  * @param sourceUrl - Current Instagram CDN URL.
  * @returns A local API URL, or the original URL if caching fails.
  */
+/**
+ * Finds an original image already stored in the cache.
+ * @param key - Stable cache key.
+ * @returns The original filename and bytes, if present.
+ */
+async function findCachedOriginal(key: string): Promise<{ filename: string; image: Buffer; } | null> {
+    const filenames = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
+        const filename = `${key}.${extension}`;
+
+        try {
+            await access(join(CACHE_DIRECTORY, filename));
+
+            return filename;
+        } catch {
+            return null;
+        }
+    }));
+    const filename = filenames.find((file) => file !== null);
+
+    return filename === undefined ? null : {
+        filename,
+        image: await readFile(join(CACHE_DIRECTORY, filename)),
+    };
+}
+
+/**
+ * Downloads and atomically stores an original Instagram image.
+ * @param key - Stable cache key.
+ * @param sourceUrl - Instagram CDN URL.
+ * @returns The original filename and bytes, or null when it cannot be cached.
+ */
+async function downloadOriginal(key: string, sourceUrl: string): Promise<{ filename: string; image: Buffer; } | null> {
+    const signal = AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS);
+    const response = await fetchAllowedMediaUrl(sourceUrl, signal);
+
+    if (response === null || !response.ok || !isAllowedMediaUrl(response.url))
+        return null;
+
+    const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+    const extension = IMAGE_TYPES[contentType];
+    const contentLength = Number(response.headers.get("content-length") ?? 0);
+
+    if (extension === undefined || Number.isFinite(contentLength) && contentLength > MAX_IMAGE_SIZE)
+        return null;
+
+    const image = await readLimitedImage(response);
+
+    if (image === null)
+        return null;
+
+    const filename = `${key}.${extension}`;
+    const destination = join(CACHE_DIRECTORY, filename);
+    const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
+
+    await writeFile(temporary, image);
+    await rename(temporary, destination);
+
+    return { filename, image };
+}
+
+/**
+ * Creates and atomically stores an 800-pixel WebP thumbnail.
+ * @param key - Stable cache key.
+ * @param image - Original image bytes.
+ * @returns The local thumbnail API URL.
+ */
+async function createThumbnail(key: string, image: Buffer): Promise<string> {
+    const filename = `${key}-thumb.webp`;
+    const thumbnail = await sharp(image)
+        .rotate()
+        .resize({ width: 800, withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+    const temporary = join(CACHE_DIRECTORY, `${filename}.${randomUUID()}.tmp`);
+
+    await writeFile(temporary, thumbnail);
+    await rename(temporary, join(CACHE_DIRECTORY, filename));
+
+    return `/api/instagram/images/${filename}`;
+}
+
+/**
+ * Downloads an Instagram image and serves a cached WebP thumbnail where possible.
+ * @param key - Stable cache key for the post image.
+ * @param sourceUrl - Current Instagram CDN URL.
+ * @returns A local thumbnail URL, original cached URL, or the source URL on failure.
+ */
 async function cacheImage(key: string, sourceUrl: string): Promise<string> {
     if (!(/^[a-zA-Z0-9_-]+$/).test(key) || !isAllowedMediaUrl(sourceUrl))
         return sourceUrl;
 
     const thumbnailFilename = `${key}-thumb.webp`;
     const thumbnailPath = join(CACHE_DIRECTORY, thumbnailFilename);
-    const thumbnailUrl = `/api/instagram/images/${thumbnailFilename}`;
+    let originalFilename: string | null = null;
 
     try {
         await mkdir(CACHE_DIRECTORY, { recursive: true });
@@ -142,88 +229,26 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         try {
             await access(thumbnailPath);
 
-            return thumbnailUrl;
+            return `/api/instagram/images/${thumbnailFilename}`;
         } catch {
             // Generate a thumbnail from an existing original, or download it below.
         }
 
-        const cachedFiles = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
-            const filename = `${key}.${extension}`;
+        const original = await findCachedOriginal(key) ?? await downloadOriginal(key, sourceUrl);
 
-            try {
-                await access(join(CACHE_DIRECTORY, filename));
-
-                return filename;
-            } catch {
-                return null;
-            }
-        }));
-        const cachedFile = cachedFiles.find((file) => file !== null);
-        let image: Buffer;
-
-        if (cachedFile !== undefined) {
-            image = await readFile(join(CACHE_DIRECTORY, cachedFile));
-        } else {
-            // One deadline covers every redirect and the complete response-body read.
-            const signal = AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS);
-            const response = await fetchAllowedMediaUrl(sourceUrl, signal);
-
-            if (response === null || !response.ok || !isAllowedMediaUrl(response.url))
-                return sourceUrl;
-
-            const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
-            const extension = IMAGE_TYPES[contentType];
-            const contentLength = Number(response.headers.get("content-length") ?? 0);
-
-            if (extension === undefined || Number.isFinite(contentLength) && contentLength > MAX_IMAGE_SIZE)
-                return sourceUrl;
-
-            const downloaded = await readLimitedImage(response);
-
-            if (downloaded === null)
-                return sourceUrl;
-
-            image = downloaded;
-
-            const originalFilename = `${key}.${extension}`;
-            const originalPath = join(CACHE_DIRECTORY, originalFilename);
-            const temporaryOriginal = join(CACHE_DIRECTORY, `${originalFilename}.${randomUUID()}.tmp`);
-
-            await writeFile(temporaryOriginal, image);
-            await rename(temporaryOriginal, originalPath);
-        }
-
-        const thumbnail = await sharp(image)
-            .rotate()
-            .resize({ width: 800, withoutEnlargement: true })
-            .webp({ quality: 80 })
-            .toBuffer();
-        const temporaryThumbnail = join(CACHE_DIRECTORY, `${thumbnailFilename}.${randomUUID()}.tmp`);
-
-        await writeFile(temporaryThumbnail, thumbnail);
-        await rename(temporaryThumbnail, thumbnailPath);
-
-        return thumbnailUrl;
-    } catch {
-        // If thumbnail generation fails but an original is available, serve the original.
-        try {
-            const originals = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
-                const filename = `${key}.${extension}`;
-
-                try {
-                    await access(join(CACHE_DIRECTORY, filename));
-
-                    return filename;
-                } catch {
-                    return null;
-                }
-            }));
-            const original = originals.find((filename) => filename !== null);
-
-            return original === undefined ? sourceUrl : `/api/instagram/images/${original}`;
-        } catch {
+        if (original === null)
             return sourceUrl;
-        }
+
+        originalFilename = original.filename;
+
+        return await createThumbnail(key, original.image);
+    } catch {
+        if (originalFilename !== null)
+            return `/api/instagram/images/${originalFilename}`;
+
+        const original = await findCachedOriginal(key);
+
+        return original === null ? sourceUrl : `/api/instagram/images/${original.filename}`;
     }
 }
 
@@ -288,7 +313,7 @@ export async function pruneInstagramImageCache(posts: Post[], retainedSnapshotUr
             const isThumbnail = /^[a-zA-Z0-9_-]+-thumb\.webp$/.test(filename);
             const cacheKey = filename.replace(/(?:-thumb)?\.(?:avif|gif|jpg|png|webp)$/, "");
 
-            if (!entry.isFile() || (!isOriginal && !isThumbnail) || referencedKeys.has(cacheKey))
+            if (!entry.isFile() || !isOriginal && !isThumbnail || referencedKeys.has(cacheKey))
                 return;
 
             try {
