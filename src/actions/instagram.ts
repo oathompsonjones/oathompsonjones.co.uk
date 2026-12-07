@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
-import { getCachedInstagramImageReferences, getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import { getCachedImageRefs, getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
 
@@ -101,7 +101,7 @@ async function pruneCompleteInstagramFeed(finalCursor: string | null, pageSize: 
 
         if (!cachedPage.pageInfo.hasNextPage) {
             if (cursor === finalCursor) {
-                const retainedSnapshotUrls = await getCachedInstagramImageReferences();
+                const retainedSnapshotUrls = await getCachedImageRefs();
 
                 // If any retained snapshot is unreadable, preserve all cached images.
                 if (retainedSnapshotUrls !== null)
