@@ -1,7 +1,7 @@
 import { access, mkdir, rename, writeFile } from "fs/promises";
 import { randomUUID } from "crypto";
 import { join } from "path";
-import type { Post, BeholdPost } from "actions/instagram";
+import type { Post } from "actions/instagram";
 
 const CACHE_DIRECTORY = process.env.INSTAGRAM_IMAGE_CACHE_DIR
     ?? join(process.cwd(), ".cache", "instagram");
@@ -92,28 +92,18 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
  * @param posts - Instagram Graph API or Behold posts.
  * @returns Posts with cached local image URLs where downloads succeeded.
  */
-export async function cacheInstagramPostImages<T extends Post | BeholdPost>(posts: T[]): Promise<T[]> {
+export async function cacheInstagramPostImages(posts: Post[]): Promise<Post[]> {
     return Promise.all(posts.map(async (post) => {
-        const behold = "mediaUrl" in post;
-        const mediaType = behold ? post.mediaType : post.media_type;
-
-        if (mediaType === "CAROUSEL_ALBUM") {
-            const children = behold ? post.children : post.children.data;
-            const cachedChildren = await Promise.all(children.map(async (child, index) => ({
+        if (post.media_type === "CAROUSEL_ALBUM") {
+            const cachedChildren = await Promise.all(post.children.data.map(async (child, index) => ({
                 ...child,
-                ...(behold
-                    ? { mediaUrl: await cacheImage(`${post.id}_${index}`, child.mediaUrl) }
-                    : { media_url: await cacheImage(`${post.id}_${index}`, child.media_url) }),
+                media_url: await cacheImage(`${post.id}_${index}`, child.media_url),
             })));
 
-            return (behold
-                ? { ...post, children: cachedChildren }
-                : { ...post, children: { data: cachedChildren } }) as T;
+            return { ...post, children: { data: cachedChildren } };
         }
 
-        return (behold
-            ? { ...post, mediaUrl: await cacheImage(post.id, post.mediaUrl) }
-            : { ...post, media_url: await cacheImage(post.id, post.media_url) }) as T;
+        return { ...post, media_url: await cacheImage(post.id, post.media_url) };
     }));
 }
 
