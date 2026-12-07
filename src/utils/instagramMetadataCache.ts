@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "crypto";
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import { join } from "path";
-import type { InstagramPage } from "actions/instagram";
+import type { InstagramPage } from "../actions/instagram";
 
 const CACHE_DIRECTORY = process.env.INSTAGRAM_METADATA_CACHE_DIR ??
     join(process.cwd(), ".cache", "instagram", "metadata");
