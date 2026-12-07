@@ -32,13 +32,13 @@ function isAllowedMediaUrl(value: string): boolean {
     }
 }
 
+/* eslint-disable no-await-in-loop */
 /**
  * Fetches a media URL without automatically following redirects.
  * Every redirect destination is validated before a request is made.
  * @param sourceUrl - The initial Instagram CDN URL.
  * @returns The final response, or null for an invalid/excessive redirect.
  */
-/* eslint-disable no-await-in-loop */
 async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null> {
     let currentUrl = sourceUrl;
 
@@ -68,14 +68,17 @@ async function fetchAllowedMediaUrl(sourceUrl: string): Promise<Response | null>
 }
 /* eslint-enable no-await-in-loop */
 
+/* eslint-disable no-await-in-loop */
 /**
  * Reads an image response while enforcing a hard limit on downloaded bytes.
  * @param response - The response to read.
  * @returns The image bytes, or null if the body is absent or exceeds the limit.
  */
-/* eslint-disable no-await-in-loop */
 async function readLimitedImage(response: Response): Promise<Buffer | null> {
-    const reader = response.body.getReader();
+    const reader = response.body?.getReader();
+
+    if (reader === undefined)
+        return null;
     const chunks: Uint8Array[] = [];
     let total = 0;
 
@@ -202,10 +205,13 @@ export async function pruneInstagramImageCache(posts: Post[]): Promise<void> {
     };
 
     posts.forEach((post) => {
-        if (post.media_type === "CAROUSEL_ALBUM")
-            post.children.data.forEach((child) => addImage(child.media_url));
-        else
+        if (post.media_type === "CAROUSEL_ALBUM") {
+            post.children.data.forEach((child) => {
+                addImage(child.media_url);
+            });
+        } else {
             addImage(post.media_url);
+        }
     });
 
     try {
