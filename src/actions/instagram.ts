@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
-import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import { getCachedInstagramImageReferences, getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
 import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
 
@@ -22,6 +22,7 @@ type BasePost = {
 type CarouselPost = BasePost & {
     children: {
         data: Array<{
+            id: string;
             media_type: SingleMediaType;
             media_url: string;
         }>;
@@ -99,8 +100,13 @@ async function pruneCompleteInstagramFeed(finalCursor: string | null, pageSize: 
         feedPosts.push(...cachedPage.posts);
 
         if (!cachedPage.pageInfo.hasNextPage) {
-            if (cursor === finalCursor)
-                await pruneInstagramImageCache(feedPosts);
+            if (cursor === finalCursor) {
+                const retainedSnapshotUrls = await getCachedInstagramImageReferences();
+
+                // If any retained snapshot is unreadable, preserve all cached images.
+                if (retainedSnapshotUrls !== null)
+                    await pruneInstagramImageCache(feedPosts, retainedSnapshotUrls);
+            }
 
             return;
         }
@@ -138,7 +144,7 @@ export async function getInstagramPostsPage({ after = null, size = DEFAULT_PAGE_
         "permalink",
         "timestamp",
         "username",
-        "children{media_type, media_url}",
+        "children{id, media_type, media_url}",
     ].join(",");
 
     const query = new URLSearchParams({
@@ -319,7 +325,7 @@ export async function getInstagramPosts(): Promise<ActionResponse<Post[]>> {
         "permalink",
         "timestamp",
         "username",
-        "children{media_type, media_url}",
+        "children{id, media_type, media_url}",
     ].join(",");
 
     const query = `fields=${fields}&access_token=${process.env.INSTAGRAM_ACCESS_TOKEN}`;
