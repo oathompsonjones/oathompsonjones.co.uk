@@ -147,7 +147,10 @@ async function findCachedOriginal(key: string): Promise<{ filename: string; imag
     }));
     const filename = filenames.find((file) => file !== null);
 
-    return filename === undefined ? null : {
+    if (filename === undefined)
+        return null;
+
+    return {
         filename,
         image: await readFile(join(CACHE_DIRECTORY, filename)),
     };
