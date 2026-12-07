@@ -1,10 +1,10 @@
 "use server";
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
-import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
-import { readFile, writeFile } from "fs/promises";
 import type { ActionResponse } from ".";
+import { cacheInstagramPostImages, pruneInstagramImageCache } from "../utils/instagramImageCache";
+import { getCachedInstagramPage, saveInstagramPage } from "../utils/instagramMetadataCache";
+import { readFile, writeFile } from "fs/promises";
 
 const DEFAULT_PAGE_SIZE = 3;
 
