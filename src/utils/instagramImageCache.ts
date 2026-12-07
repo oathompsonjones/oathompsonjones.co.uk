@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention */
 import { randomUUID } from "crypto";
 import { access, mkdir, rename, writeFile } from "fs/promises";
 import { join } from "path";
@@ -42,37 +43,37 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
     try {
         await mkdir(CACHE_DIRECTORY, { recursive: true });
 
-        // Media IDs remain stable even when Instagram rotates its CDN URL.
-        for (const extension of Object.values(IMAGE_TYPES)) {
+        const cachedFiles = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
             const filename = `${key}.${extension}`;
 
             try {
                 await access(join(CACHE_DIRECTORY, filename));
-                return `/api/instagram/images/${filename}`;
+                return filename;
             } catch {
-                // Try the next supported image extension.
+                return null;
             }
-        }
+        }));
+        const cachedFile = cachedFiles.find((filename) => filename !== null);
+
+        if (cachedFile !== undefined)
+            return `/api/instagram/images/${cachedFile}`;
 
         const response = await fetch(sourceUrl, { cache: "no-store" });
 
-        if (!response.ok || !isAllowedMediaUrl(response.url)) {
+        if (!response.ok || !isAllowedMediaUrl(response.url))
             return sourceUrl;
-        }
 
         const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
         const extension = IMAGE_TYPES[contentType];
         const contentLength = Number(response.headers.get("content-length") ?? 0);
 
-        if (extension === undefined || contentLength > MAX_IMAGE_SIZE) {
+        if (extension === undefined || contentLength > MAX_IMAGE_SIZE)
             return sourceUrl;
-        }
 
         const image = Buffer.from(await response.arrayBuffer());
 
-        if (image.length === 0 || image.length > MAX_IMAGE_SIZE) {
+        if (image.length === 0 || image.length > MAX_IMAGE_SIZE)
             return sourceUrl;
-        }
 
         const filename = `${key}.${extension}`;
         const destination = join(CACHE_DIRECTORY, filename);
@@ -83,7 +84,6 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
 
         return `/api/instagram/images/${filename}`;
     } catch {
-        // Keep the gallery usable if the CDN or local filesystem is unavailable.
         return sourceUrl;
     }
 }
