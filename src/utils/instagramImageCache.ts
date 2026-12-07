@@ -147,13 +147,13 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
             // Generate a thumbnail from an existing original, or download it below.
         }
 
-        const cachedFiles = await Promise.all(Object.entries(IMAGE_TYPES).map(async ([contentType, extension]) => {
+        const cachedFiles = await Promise.all(Object.values(IMAGE_TYPES).map(async (extension) => {
             const filename = `${key}.${extension}`;
 
             try {
                 await access(join(CACHE_DIRECTORY, filename));
 
-                return { contentType, filename };
+                return filename;
             } catch {
                 return null;
             }
@@ -162,7 +162,7 @@ async function cacheImage(key: string, sourceUrl: string): Promise<string> {
         let image: Buffer;
 
         if (cachedFile !== undefined) {
-            image = await readFile(join(CACHE_DIRECTORY, cachedFile.filename));
+            image = await readFile(join(CACHE_DIRECTORY, cachedFile));
         } else {
             // One deadline covers every redirect and the complete response-body read.
             const signal = AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS);
