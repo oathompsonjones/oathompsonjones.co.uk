@@ -19,6 +19,7 @@ TODO.md
 **/build
 
 # misc
+/.cache/
 .DS_Store
 *.pem
 .vscode
